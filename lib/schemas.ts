@@ -36,3 +36,22 @@ export const submitReportSchema = z.object({
 });
 
 export type SubmitReportPayload = z.infer<typeof submitReportSchema>;
+
+export const staffActionSchema = z.object({
+  action: z.enum(["start_work", "post_fix"]),
+  note: z.string().trim().max(1000).default(""),
+});
+
+export type StaffActionPayload = z.infer<typeof staffActionSchema>;
+
+export const verifyIssueSchema = z.object({
+  reporterId: z
+    .string()
+    .trim()
+    .min(4, "Reporter ID is required")
+    .max(100, "Reporter ID is too long"),
+  verdict: z.enum(["works_now", "still_broken"]),
+  note: z.string().trim().max(1000).default(""),
+});
+
+export type VerifyIssuePayload = z.infer<typeof verifyIssueSchema>;

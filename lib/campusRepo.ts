@@ -1,8 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { applyReportToAsset } from "./issueLogic";
-import type { SubmitReportPayload } from "./schemas";
+import {
+  applyReportToAsset,
+  applyStaffAction,
+  IssueLogicError,
+  sortIssuesForStaffQueue,
+  verifyIssueFix,
+} from "./issueLogic";
+import type {
+  StaffActionPayload,
+  SubmitReportPayload,
+  VerifyIssuePayload,
+} from "./schemas";
 import { getSupabaseAdmin } from "./supabaseServer";
-import type { Asset, Issue, IssueReport } from "./types";
+import type { Asset, Issue, IssueReport, StatusEvent } from "./types";
 
 export interface AssetWithActiveIssue {
   asset: Asset;
@@ -213,4 +223,348 @@ export async function submitReportToDb(
   }
 
   return { mode: result.mode, issue: result.issue };
+}
+
+export interface DashboardIssueItem {
+  issue: Issue;
+  asset: Asset;
+}
+
+export interface DashboardSummary {
+  openCount: number;
+  awaitingConfirmationCount: number;
+  reopenedCount: number;
+  chronicAssetsCount: number;
+}
+
+export interface DashboardData {
+  summary: DashboardSummary;
+  queue: DashboardIssueItem[];
+  recentlyClosed: DashboardIssueItem[];
+}
+
+/** Loads summary metrics and staff queue sorted by severity, report_count, and oldest first. */
+export async function listDashboardData(): Promise<DashboardData> {
+  const supabase = getSupabaseAdmin();
+
+  const [assetsRes, issuesRes] = await Promise.all([
+    supabase.from("assets").select("*"),
+    supabase.from("issues").select("*"),
+  ]);
+
+  if (assetsRes.error) {
+    throw new RepoError(500, `Failed to load assets: ${assetsRes.error.message}`);
+  }
+  if (issuesRes.error) {
+    throw new RepoError(500, `Failed to load issues: ${issuesRes.error.message}`);
+  }
+
+  const assets = (assetsRes.data ?? []) as Asset[];
+  const issues = (issuesRes.data ?? []) as Issue[];
+  const assetMap = new Map<string, Asset>(assets.map((a) => [a.id, a]));
+
+  const activeIssues = issues.filter((i) => i.status !== "verified_closed");
+  const sortedActive = sortIssuesForStaffQueue(activeIssues);
+
+  const closedIssues = issues
+    .filter((i) => i.status === "verified_closed")
+    .sort(
+      (a, b) =>
+        new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime(),
+    );
+
+  const summary: DashboardSummary = {
+    openCount: activeIssues.filter((i) => i.status === "open").length,
+    awaitingConfirmationCount: activeIssues.filter(
+      (i) => i.status === "fix_posted",
+    ).length,
+    reopenedCount: activeIssues.filter((i) => i.reopen_count > 0).length,
+    chronicAssetsCount: assets.filter((a) => a.chronic_flag).length,
+  };
+
+  const toItems = (list: Issue[]): DashboardIssueItem[] =>
+    list
+      .map((issue) => {
+        const asset = assetMap.get(issue.asset_id);
+        return asset ? { issue, asset } : null;
+      })
+      .filter((item): item is DashboardIssueItem => item !== null);
+
+  return {
+    summary,
+    queue: toItems(sortedActive),
+    recentlyClosed: toItems(closedIssues),
+  };
+}
+
+export interface IssueDetailData {
+  issue: Issue;
+  asset: Asset;
+  reports: IssueReport[];
+  events: StatusEvent[];
+}
+
+/** Fetches full issue details, its asset, merged reports, and chronological status_events timeline. */
+export async function getIssueDetail(
+  issueId: string,
+): Promise<IssueDetailData | null> {
+  const supabase = getSupabaseAdmin();
+
+  const { data: issueData, error: issueError } = await supabase
+    .from("issues")
+    .select("*")
+    .eq("id", issueId)
+    .maybeSingle();
+
+  if (issueError) {
+    throw new RepoError(500, `Failed to load issue: ${issueError.message}`);
+  }
+  if (!issueData) {
+    return null;
+  }
+
+  const issue = issueData as Issue;
+
+  const [assetRes, reportsRes, eventsRes] = await Promise.all([
+    supabase.from("assets").select("*").eq("id", issue.asset_id).single(),
+    supabase
+      .from("issue_reports")
+      .select("*")
+      .eq("issue_id", issue.id)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("status_events")
+      .select("*")
+      .eq("issue_id", issue.id)
+      .order("created_at", { ascending: true }),
+  ]);
+
+  if (assetRes.error) {
+    throw new RepoError(500, `Failed to load asset: ${assetRes.error.message}`);
+  }
+  if (reportsRes.error) {
+    throw new RepoError(
+      500,
+      `Failed to load reports: ${reportsRes.error.message}`,
+    );
+  }
+  if (eventsRes.error) {
+    throw new RepoError(
+      500,
+      `Failed to load status events: ${eventsRes.error.message}`,
+    );
+  }
+
+  return {
+    issue,
+    asset: assetRes.data as Asset,
+    reports: (reportsRes.data ?? []) as IssueReport[],
+    events: (eventsRes.data ?? []) as StatusEvent[],
+  };
+}
+
+function mapLogicError(err: IssueLogicError): RepoError {
+  if (err.code === "FORBIDDEN_VERIFIER") {
+    return new RepoError(403, err.message);
+  }
+  if (
+    err.code === "INVALID_STATUS_TRANSITION" ||
+    err.code === "STAFF_CANNOT_VERIFY_CLOSE"
+  ) {
+    return new RepoError(409, err.message);
+  }
+  return new RepoError(400, err.message);
+}
+
+/** Transitions an issue via staff action ("start_work" -> in_progress, "post_fix" -> fix_posted). */
+export async function performStaffActionOnIssue(
+  issueId: string,
+  payload: StaffActionPayload,
+): Promise<{ issue: Issue }> {
+  const supabase = getSupabaseAdmin();
+
+  const { data: issueData, error: issueError } = await supabase
+    .from("issues")
+    .select("*")
+    .eq("id", issueId)
+    .maybeSingle();
+
+  if (issueError) {
+    throw new RepoError(500, `Failed to load issue: ${issueError.message}`);
+  }
+  if (!issueData) {
+    throw new RepoError(404, "Issue not found.");
+  }
+
+  const targetStatus =
+    payload.action === "start_work" ? "in_progress" : "fix_posted";
+
+  let transition;
+  try {
+    transition = applyStaffAction({
+      issue: issueData as Issue,
+      targetStatus,
+      note: payload.note,
+    });
+  } catch (err) {
+    if (err instanceof IssueLogicError) {
+      throw mapLogicError(err);
+    }
+    throw err;
+  }
+
+  const { error: updateError } = await supabase
+    .from("issues")
+    .update({
+      status: transition.issue.status,
+      updated_at: transition.issue.updated_at,
+    })
+    .eq("id", issueId);
+
+  if (updateError) {
+    throw new RepoError(500, `Failed to update issue: ${updateError.message}`);
+  }
+
+  const { error: eventError } = await supabase
+    .from("status_events")
+    .insert(transition.newEvent);
+
+  if (eventError) {
+    throw new RepoError(
+      500,
+      `Failed to record status event: ${eventError.message}`,
+    );
+  }
+
+  return { issue: transition.issue };
+}
+
+/**
+ * Verifies a posted fix as a participating reporter:
+ * "works_now" -> verified_closed, "still_broken" -> reopen same issue & flag chronic at 3 reopens.
+ */
+export async function verifyIssueInDb(
+  issueId: string,
+  payload: VerifyIssuePayload,
+): Promise<{ issue: Issue; asset: Asset; becameChronic: boolean }> {
+  const supabase = getSupabaseAdmin();
+
+  const { data: issueData, error: issueError } = await supabase
+    .from("issues")
+    .select("*")
+    .eq("id", issueId)
+    .maybeSingle();
+
+  if (issueError) {
+    throw new RepoError(500, `Failed to load issue: ${issueError.message}`);
+  }
+  if (!issueData) {
+    throw new RepoError(404, "Issue not found.");
+  }
+
+  const issue = issueData as Issue;
+
+  const [assetRes, assetIssuesRes, reportsRes] = await Promise.all([
+    supabase.from("assets").select("*").eq("id", issue.asset_id).single(),
+    supabase
+      .from("issues")
+      .select("id, reopen_count")
+      .eq("asset_id", issue.asset_id),
+    supabase
+      .from("issue_reports")
+      .select("reporter_id")
+      .eq("issue_id", issue.id),
+  ]);
+
+  if (assetRes.error) {
+    throw new RepoError(500, `Failed to load asset: ${assetRes.error.message}`);
+  }
+  if (assetIssuesRes.error) {
+    throw new RepoError(
+      500,
+      `Failed to load asset issues: ${assetIssuesRes.error.message}`,
+    );
+  }
+  if (reportsRes.error) {
+    throw new RepoError(
+      500,
+      `Failed to load issue participants: ${reportsRes.error.message}`,
+    );
+  }
+
+  const participantReporterIds = Array.from(
+    new Set(
+      ((reportsRes.data ?? []) as { reporter_id: string }[]).map(
+        (r) => r.reporter_id,
+      ),
+    ),
+  );
+
+  let verified;
+  try {
+    verified = verifyIssueFix({
+      asset: assetRes.data as Asset,
+      issue,
+      assetIssues: (assetIssuesRes.data ?? []) as Pick<
+        Issue,
+        "id" | "reopen_count"
+      >[],
+      participantReporterIds,
+      reporterId: payload.reporterId,
+      verdict: payload.verdict,
+      note: payload.note,
+    });
+  } catch (err) {
+    if (err instanceof IssueLogicError) {
+      throw mapLogicError(err);
+    }
+    throw err;
+  }
+
+  const { error: updateIssueError } = await supabase
+    .from("issues")
+    .update({
+      status: verified.issue.status,
+      reopen_count: verified.issue.reopen_count,
+      updated_at: verified.issue.updated_at,
+    })
+    .eq("id", issue.id);
+
+  if (updateIssueError) {
+    throw new RepoError(
+      500,
+      `Failed to update issue: ${updateIssueError.message}`,
+    );
+  }
+
+  if (verified.becameChronic) {
+    const { error: updateAssetError } = await supabase
+      .from("assets")
+      .update({ chronic_flag: true })
+      .eq("id", verified.asset.id);
+
+    if (updateAssetError) {
+      throw new RepoError(
+        500,
+        `Failed to flag chronic asset: ${updateAssetError.message}`,
+      );
+    }
+  }
+
+  const { error: eventsError } = await supabase
+    .from("status_events")
+    .insert(verified.newEvents);
+
+  if (eventsError) {
+    throw new RepoError(
+      500,
+      `Failed to record status events: ${eventsError.message}`,
+    );
+  }
+
+  return {
+    issue: verified.issue,
+    asset: verified.asset,
+    becameChronic: verified.becameChronic,
+  };
 }
