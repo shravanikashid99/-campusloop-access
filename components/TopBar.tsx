@@ -19,6 +19,7 @@ export function TopBar() {
 
   const navLinks = [
     { href: "/", label: "Assets" },
+    { href: "/my-reports", label: "My Reports" },
     { href: "/dashboard", label: "Staff Queue" },
     { href: "/qr", label: "QR Codes" },
   ];

@@ -635,3 +635,78 @@ export async function createAssetInDb(
 
   return newAsset;
 }
+
+export interface ReporterIssueItem {
+  issue: Issue;
+  asset: Asset;
+}
+
+/** Lists all issues a given reporter_id has reported or joined, with fix_posted first. */
+export async function listIssuesByReporter(
+  reporterId: string,
+): Promise<ReporterIssueItem[]> {
+  const supabase = getSupabaseAdmin();
+
+  const { data: reportRows, error: reportsError } = await supabase
+    .from("issue_reports")
+    .select("issue_id")
+    .eq("reporter_id", reporterId);
+
+  if (reportsError) {
+    throw new RepoError(
+      500,
+      `Failed to load reporter history: ${reportsError.message}`,
+    );
+  }
+
+  const issueIds = Array.from(
+    new Set(
+      ((reportRows ?? []) as { issue_id: string }[]).map((r) => r.issue_id),
+    ),
+  );
+
+  if (issueIds.length === 0) {
+    return [];
+  }
+
+  const { data: issuesData, error: issuesError } = await supabase
+    .from("issues")
+    .select("*")
+    .in("id", issueIds)
+    .order("updated_at", { ascending: false });
+
+  if (issuesError) {
+    throw new RepoError(500, `Failed to load issues: ${issuesError.message}`);
+  }
+
+  const issues = (issuesData ?? []) as Issue[];
+  const assetIds = Array.from(new Set(issues.map((i) => i.asset_id)));
+
+  const { data: assetsData, error: assetsError } = await supabase
+    .from("assets")
+    .select("*")
+    .in("id", assetIds);
+
+  if (assetsError) {
+    throw new RepoError(500, `Failed to load assets: ${assetsError.message}`);
+  }
+
+  const assetMap = new Map<string, Asset>(
+    ((assetsData ?? []) as Asset[]).map((a) => [a.id, a]),
+  );
+
+  const statusPriority: Record<Issue["status"], number> = {
+    fix_posted: 0,
+    open: 1,
+    in_progress: 2,
+    verified_closed: 3,
+  };
+
+  return issues
+    .map((issue) => {
+      const asset = assetMap.get(issue.asset_id);
+      return asset ? { issue, asset } : null;
+    })
+    .filter((item): item is ReporterIssueItem => item !== null)
+    .sort((a, b) => statusPriority[a.issue.status] - statusPriority[b.issue.status]);
+}
