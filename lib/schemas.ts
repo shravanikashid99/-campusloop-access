@@ -55,3 +55,23 @@ export const verifyIssueSchema = z.object({
 });
 
 export type VerifyIssuePayload = z.infer<typeof verifyIssueSchema>;
+
+export const triageResultSchema = z.object({
+  transcript: z.string().trim().min(1).max(2000),
+  language: z.string().trim().min(2).max(20),
+  translated_text: z.string().trim().min(1).max(2000),
+  title: z.string().trim().min(3).max(160),
+  category: categorySchema,
+  severity: severitySchema,
+});
+
+export type TriageResult = z.infer<typeof triageResultSchema>;
+
+export const triageTextInputSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(3, "Please enter at least 3 characters to classify.")
+    .max(2000),
+  assetName: z.string().trim().max(160).optional(),
+});

@@ -10,6 +10,8 @@ import {
   StatusBadge,
   ZoneBadge,
 } from "@/components/StatusBadges";
+import { VoiceTriageBox } from "@/components/VoiceTriageBox";
+import type { TriageResult } from "@/lib/schemas";
 import type {
   Asset,
   Category,
@@ -39,6 +41,17 @@ const SEVERITIES: { value: Severity; label: string }[] = [
   { value: "critical", label: "Critical — safety hazard" },
 ];
 
+interface PendingTriageState {
+  source: "gemini" | "fallback";
+  warning?: string;
+  transcript: string;
+  language: string;
+  translated_text: string;
+  title: string;
+  category: Category;
+  severity: Severity;
+}
+
 export function AssetReportClient({
   asset,
   initialIssue,
@@ -57,9 +70,123 @@ export function AssetReportClient({
   const [category, setCategory] = useState<Category>("equipment");
   const [severity, setSeverity] = useState<Severity>("medium");
 
+  const [pendingTriage, setPendingTriage] =
+    useState<PendingTriageState | null>(null);
+  const [classifyingText, setClassifyingText] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  function applyTriageToConfirmScreen(payload: {
+    triage: TriageResult;
+    source: "gemini" | "fallback";
+    warning?: string;
+  }) {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setNoticeMsg(payload.warning ?? null);
+    setPendingTriage({
+      source: payload.source,
+      warning: payload.warning,
+      ...payload.triage,
+    });
+  }
+
+  async function handleAnalyzeText() {
+    const trimmed = description.trim();
+    if (trimmed.length < 3) {
+      setErrorMsg("Please type at least 3 characters before classifying.");
+      return;
+    }
+
+    setClassifyingText(true);
+    setErrorMsg(null);
+    setNoticeMsg(null);
+
+    try {
+      const res = await fetch("/api/triage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: trimmed, assetName: asset.name }),
+      });
+
+      const data = (await res.json()) as {
+        source?: "gemini" | "fallback";
+        warning?: string;
+        error?: string;
+        triage?: TriageResult;
+      };
+
+      if (!res.ok || !data.triage) {
+        setErrorMsg(data.error ?? "Failed to classify text.");
+        return;
+      }
+
+      applyTriageToConfirmScreen({
+        triage: data.triage,
+        source: data.source === "gemini" ? "gemini" : "fallback",
+        warning: data.warning,
+      });
+    } catch {
+      setErrorMsg("Network error while classifying report.");
+    } finally {
+      setClassifyingText(false);
+    }
+  }
+
+  async function handleConfirmTriageSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!reporterId || !pendingTriage) return;
+
+    setSubmitting(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    try {
+      const res = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          assetId: asset.id,
+          reporterId,
+          rawTranscript: pendingTriage.transcript,
+          translatedText: pendingTriage.translated_text,
+          language: pendingTriage.language,
+          title: pendingTriage.title,
+          category: pendingTriage.category,
+          severity: pendingTriage.severity,
+        }),
+      });
+
+      const data = (await res.json()) as {
+        error?: string;
+        mode?: "created" | "joined";
+      };
+
+      if (!res.ok) {
+        setErrorMsg(data.error ?? "Failed to submit report.");
+        return;
+      }
+
+      setPendingTriage(null);
+      setDescription("");
+      setTitle("");
+      setJoinNote("");
+      setNoticeMsg(null);
+      setSuccessMsg(
+        data.mode === "joined"
+          ? "Report merged into the active issue. You can verify the fix once staff resolves it."
+          : "Issue reported! Staff can now see it in the queue.",
+      );
+      router.refresh();
+    } catch {
+      setErrorMsg("Network error while submitting report.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function handleJoinIssue(e: FormEvent) {
     e.preventDefault();
@@ -108,7 +235,7 @@ export function AssetReportClient({
     }
   }
 
-  async function handleCreateReport(e: FormEvent) {
+  async function handleCreateDirectReport(e: FormEvent) {
     e.preventDefault();
     if (!reporterId) return;
 
@@ -138,7 +265,6 @@ export function AssetReportClient({
       const data = (await res.json()) as {
         error?: string;
         mode?: "created" | "joined";
-        issue?: Issue;
       };
 
       if (!res.ok) {
@@ -191,12 +317,199 @@ export function AssetReportClient({
             {errorMsg}
           </div>
         )}
+        {noticeMsg && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950">
+            {noticeMsg}
+          </div>
+        )}
         {successMsg && (
           <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
             {successMsg}
           </div>
         )}
       </div>
+
+      {pendingTriage && (
+        <section
+          aria-labelledby="confirm-triage-heading"
+          className="rounded-xl border-2 border-teal-500 bg-white p-6 shadow-md"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2
+              id="confirm-triage-heading"
+              className="text-lg font-bold text-slate-900"
+            >
+              Confirm & Edit Before Submitting
+            </h2>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                pendingTriage.source === "gemini"
+                  ? "bg-teal-100 text-teal-900"
+                  : "bg-amber-100 text-amber-900"
+              }`}
+            >
+              {pendingTriage.source === "gemini"
+                ? "AI Triage (Gemini)"
+                : "Keyword Fallback"}
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-slate-600">
+            Review the transcription, translation, and classification below, and
+            edit anything before submitting.
+          </p>
+
+          <form onSubmit={handleConfirmTriageSubmit} className="mt-4 space-y-4">
+            <div>
+              <label
+                htmlFor="confirm-title"
+                className="block text-sm font-medium text-slate-800"
+              >
+                Issue title
+              </label>
+              <input
+                id="confirm-title"
+                type="text"
+                required
+                minLength={3}
+                maxLength={160}
+                value={pendingTriage.title}
+                onChange={(e) =>
+                  setPendingTriage({ ...pendingTriage, title: e.target.value })
+                }
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="confirm-translated"
+                className="block text-sm font-medium text-slate-800"
+              >
+                English description
+              </label>
+              <textarea
+                id="confirm-translated"
+                rows={3}
+                required
+                minLength={3}
+                value={pendingTriage.translated_text}
+                onChange={(e) =>
+                  setPendingTriage({
+                    ...pendingTriage,
+                    translated_text: e.target.value,
+                  })
+                }
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label
+                  htmlFor="confirm-language"
+                  className="block text-sm font-medium text-slate-800"
+                >
+                  Detected language
+                </label>
+                <input
+                  id="confirm-language"
+                  type="text"
+                  required
+                  value={pendingTriage.language}
+                  onChange={(e) =>
+                    setPendingTriage({
+                      ...pendingTriage,
+                      language: e.target.value,
+                    })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="confirm-category"
+                  className="block text-sm font-medium text-slate-800"
+                >
+                  Category
+                </label>
+                <select
+                  id="confirm-category"
+                  value={pendingTriage.category}
+                  onChange={(e) =>
+                    setPendingTriage({
+                      ...pendingTriage,
+                      category: e.target.value as Category,
+                    })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                >
+                  {CATEGORIES.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="confirm-severity"
+                  className="block text-sm font-medium text-slate-800"
+                >
+                  Severity
+                </label>
+                <select
+                  id="confirm-severity"
+                  value={pendingTriage.severity}
+                  onChange={(e) =>
+                    setPendingTriage({
+                      ...pendingTriage,
+                      severity: e.target.value as Severity,
+                    })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                >
+                  {SEVERITIES.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+              <span className="font-semibold text-slate-700">
+                Original transcript:
+              </span>{" "}
+              {pendingTriage.transcript}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={submitting || !reporterId}
+                className="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-teal-800 disabled:opacity-60"
+              >
+                {submitting
+                  ? "Submitting..."
+                  : initialIssue
+                    ? "Confirm & Join Issue"
+                    : "Confirm & Submit Report"}
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setPendingTriage(null)}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Discard
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
 
       {initialIssue ? (
         <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -234,6 +547,13 @@ export function AssetReportClient({
             </Link>
           </div>
 
+          <VoiceTriageBox
+            assetName={asset.name}
+            disabled={submitting}
+            onTriaged={applyTriageToConfirmScreen}
+            onNotice={(msg) => setNoticeMsg(msg)}
+          />
+
           <form
             onSubmit={handleJoinIssue}
             className="space-y-4 rounded-lg border border-teal-200 bg-teal-50/60 p-4"
@@ -243,7 +563,7 @@ export function AssetReportClient({
                 htmlFor="join-note"
                 className="block text-sm font-medium text-slate-800"
               >
-                Add a quick note (optional)
+                Or add a quick text note (optional)
               </label>
               <input
                 id="join-note"
@@ -311,22 +631,30 @@ export function AssetReportClient({
           )}
         </section>
       ) : (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h2 className="text-lg font-bold text-slate-900">
-            Report a Problem
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">
-            No open issue on this asset right now. Describe what is broken or
-            unsafe below.
-          </p>
+        <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div>
+            <h2 className="text-lg font-bold text-slate-900">
+              Report a Problem
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Record a voice note in any language or type a description below.
+            </p>
+          </div>
 
-          <form onSubmit={handleCreateReport} className="mt-5 space-y-4">
+          <VoiceTriageBox
+            assetName={asset.name}
+            disabled={submitting}
+            onTriaged={applyTriageToConfirmScreen}
+            onNotice={(msg) => setNoticeMsg(msg)}
+          />
+
+          <form onSubmit={handleCreateDirectReport} className="space-y-4">
             <div>
               <label
                 htmlFor="report-description"
                 className="block text-sm font-medium text-slate-800"
               >
-                What is wrong? <span className="text-rose-600">*</span>
+                Or describe what is wrong <span className="text-rose-600">*</span>
               </label>
               <textarea
                 id="report-description"
@@ -338,6 +666,22 @@ export function AssetReportClient({
                 placeholder="Describe the leak, electrical fault, broken latch, or safety hazard..."
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
               />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                disabled={classifyingText || description.trim().length < 3}
+                onClick={handleAnalyzeText}
+                className="rounded-lg border border-teal-700 bg-white px-4 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {classifyingText
+                  ? "Classifying..."
+                  : "Auto-classify & review text"}
+              </button>
+              <span className="text-xs text-slate-500">
+                Uses Gemini AI when configured, or keyword fallback otherwise.
+              </span>
             </div>
 
             <div>
