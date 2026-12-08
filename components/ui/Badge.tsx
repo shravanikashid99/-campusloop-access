@@ -1,17 +1,17 @@
-import { AlertTriangle, CheckCircle2, Clock, Wrench } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Sparkles, Wrench } from "lucide-react";
 import type { IssueStatus, Severity, ZoneType } from "@/lib/types";
 
 const SEVERITY_STYLES: Record<Severity, string> = {
-  low: "border-green-300 bg-green-50 text-green-800",
-  medium: "border-amber-300 bg-amber-50 text-amber-900",
-  critical: "border-red-300 bg-red-50 text-red-800",
+  low: "border-slate-900 bg-emerald-200 text-slate-950",
+  medium: "border-slate-900 bg-amber-200 text-slate-950",
+  critical: "border-slate-900 bg-rose-200 text-rose-950",
 };
 
 const STATUS_STYLES: Record<IssueStatus, string> = {
-  open: "border-slate-300 bg-slate-100 text-slate-800",
-  in_progress: "border-blue-300 bg-blue-50 text-blue-800",
-  fix_posted: "border-amber-300 bg-amber-50 text-amber-900",
-  verified_closed: "border-green-300 bg-green-50 text-green-800",
+  open: "border-slate-900 bg-slate-100 text-slate-900",
+  in_progress: "border-slate-900 bg-sky-200 text-slate-950",
+  fix_posted: "border-slate-900 bg-amber-200 text-slate-950",
+  verified_closed: "border-slate-900 bg-emerald-300 text-slate-950",
 };
 
 const STATUS_LABELS: Record<IssueStatus, string> = {
@@ -27,10 +27,16 @@ const ZONE_LABELS: Record<ZoneType, string> = {
   workshop: "Workshop",
 };
 
+const ZONE_STYLES: Record<ZoneType, string> = {
+  hostel: "border-slate-900 bg-violet-100 text-violet-950",
+  lab: "border-slate-900 bg-sky-100 text-sky-950",
+  workshop: "border-slate-900 bg-orange-100 text-orange-950",
+};
+
 export function SeverityBadge({ severity }: { severity: Severity }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${SEVERITY_STYLES[severity]}`}
+      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold capitalize ${SEVERITY_STYLES[severity]}`}
     >
       {severity === "critical" && (
         <AlertTriangle className="h-3 w-3" aria-hidden="true" />
@@ -43,7 +49,7 @@ export function SeverityBadge({ severity }: { severity: Severity }) {
 export function StatusBadge({ status }: { status: IssueStatus }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${STATUS_STYLES[status]}`}
+      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold ${STATUS_STYLES[status]}`}
     >
       {status === "in_progress" && (
         <Wrench className="h-3 w-3" aria-hidden="true" />
@@ -61,7 +67,9 @@ export function StatusBadge({ status }: { status: IssueStatus }) {
 
 export function ZoneBadge({ zone }: { zone: ZoneType }) {
   return (
-    <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+    <span
+      className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-xs font-bold ${ZONE_STYLES[zone]}`}
+    >
       {ZONE_LABELS[zone]}
     </span>
   );
@@ -69,7 +77,8 @@ export function ZoneBadge({ zone }: { zone: ZoneType }) {
 
 export function ChronicBadge() {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-purple-300 bg-purple-100 px-2.5 py-0.5 text-xs font-bold text-purple-900">
+    <span className="inline-flex items-center gap-1 rounded-full border border-slate-900 bg-fuchsia-300 px-2.5 py-0.5 text-xs font-bold text-slate-950">
+      <Sparkles className="h-3 w-3" aria-hidden="true" />
       Chronic failure
     </span>
   );

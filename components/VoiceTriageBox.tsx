@@ -186,11 +186,11 @@ export function VoiceTriageBox({
   }
 
   return (
-    <div className="flex flex-col items-center rounded-xl border border-indigo-100 bg-indigo-50/50 px-4 py-6 text-center">
-      <p className="text-sm font-bold text-slate-900">
+    <div className="flex flex-col items-center rounded-2xl border-2 border-slate-900 bg-gradient-to-br from-violet-100 via-fuchsia-50 to-amber-50 px-4 py-6 text-center shadow-[3px_3px_0px_0px_#0f172a]">
+      <p className="text-sm font-bold text-slate-950">
         Hold to record in any language
       </p>
-      <p className="mt-0.5 text-xs text-slate-600">
+      <p className="mt-0.5 text-xs font-medium text-slate-700">
         Up to {MAX_RECORD_SECONDS}s (max 1 MB). Audio is never stored.
       </p>
 
@@ -198,7 +198,7 @@ export function VoiceTriageBox({
         {recording && (
           <span
             aria-hidden="true"
-            className="absolute h-28 w-28 animate-ping rounded-full bg-red-400/40 motion-reduce:animate-none"
+            className="absolute h-28 w-28 animate-ping rounded-full bg-rose-400/50 motion-reduce:animate-none"
           />
         )}
         <button
@@ -230,10 +230,10 @@ export function VoiceTriageBox({
                 ? `Recording ${elapsedSec} of ${MAX_RECORD_SECONDS} seconds. Release to send.`
                 : "Hold to record voice report"
           }
-          className={`relative flex h-24 w-24 select-none flex-col items-center justify-center rounded-full text-white shadow-lg transition-transform focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none ${
+          className={`relative flex h-24 w-24 select-none flex-col items-center justify-center rounded-full border-2 border-slate-900 text-white shadow-[4px_4px_0px_0px_#0f172a] transition-all focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-lime-300 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none ${
             recording
-              ? "scale-105 bg-red-600 hover:bg-red-700"
-              : "bg-indigo-600 hover:bg-indigo-700"
+              ? "scale-105 bg-rose-500 hover:bg-rose-600"
+              : "bg-gradient-to-br from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500"
           }`}
         >
           {analyzing ? (

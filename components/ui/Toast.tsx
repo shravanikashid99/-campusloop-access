@@ -24,9 +24,9 @@ interface ToastContextValue {
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 const TONE_STYLES: Record<ToastTone, string> = {
-  success: "border-green-300 bg-green-50 text-green-950",
-  error: "border-red-300 bg-red-50 text-red-950",
-  info: "border-indigo-300 bg-indigo-50 text-indigo-950",
+  success: "border-slate-900 bg-emerald-200 text-slate-950",
+  error: "border-slate-900 bg-rose-200 text-rose-950",
+  info: "border-slate-900 bg-violet-200 text-slate-950",
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
@@ -59,23 +59,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={toast.id}
             role="status"
-            className={`pointer-events-auto flex items-start gap-2.5 rounded-xl border p-3.5 text-sm font-medium shadow-lg ${TONE_STYLES[toast.tone]}`}
+            className={`pointer-events-auto flex items-start gap-2.5 rounded-xl border-2 p-3.5 text-sm font-bold shadow-[4px_4px_0px_0px_#0f172a] ${TONE_STYLES[toast.tone]}`}
           >
             {toast.tone === "success" && (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-700" aria-hidden="true" />
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
             )}
             {toast.tone === "error" && (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" aria-hidden="true" />
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0"
+                aria-hidden="true"
+              />
             )}
             {toast.tone === "info" && (
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-indigo-700" aria-hidden="true" />
+              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             )}
             <span className="flex-1">{toast.message}</span>
             <button
               type="button"
               onClick={() => dismiss(toast.id)}
               aria-label="Dismiss notification"
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-70 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md opacity-75 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

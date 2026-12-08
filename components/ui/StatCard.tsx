@@ -8,10 +8,10 @@ interface StatCardProps {
 }
 
 const TONE_CLASSES: Record<NonNullable<StatCardProps["tone"]>, string> = {
-  slate: "border-slate-200 bg-white text-slate-900",
-  amber: "border-amber-200 bg-amber-50/70 text-amber-950",
-  red: "border-red-200 bg-red-50/70 text-red-950",
-  purple: "border-purple-200 bg-purple-50/80 text-purple-950",
+  slate: "bg-white text-slate-950",
+  amber: "bg-amber-100 text-slate-950",
+  red: "bg-rose-100 text-slate-950",
+  purple: "bg-fuchsia-100 text-slate-950",
 };
 
 export function StatCard({
@@ -22,13 +22,15 @@ export function StatCard({
 }: StatCardProps) {
   return (
     <div
-      className={`rounded-xl border p-4 shadow-sm ${TONE_CLASSES[tone]}`}
+      className={`rounded-2xl border-2 border-slate-900 p-4 shadow-[4px_4px_0px_0px_#0f172a] ${TONE_CLASSES[tone]}`}
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-medium opacity-80">{label}</p>
-        {icon && <span className="opacity-70">{icon}</span>}
+        <p className="text-xs font-bold uppercase tracking-wide opacity-80">
+          {label}
+        </p>
+        {icon && <span className="opacity-80">{icon}</span>}
       </div>
-      <p className="mt-1.5 text-2xl font-bold tracking-tight">{value}</p>
+      <p className="mt-1.5 text-3xl font-bold tracking-tight">{value}</p>
     </div>
   );
 }

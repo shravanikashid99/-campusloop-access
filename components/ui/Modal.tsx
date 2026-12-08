@@ -30,7 +30,8 @@ export function Modal({
     previousFocusRef.current = document.activeElement as HTMLElement | null;
     const container = dialogRef.current;
     if (container) {
-      const focusables = container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
+      const focusables =
+        container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
       const first = focusables[0];
       if (first) {
         first.focus();
@@ -77,7 +78,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-[2px]"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -91,7 +92,7 @@ export function Modal({
         aria-labelledby="modal-title"
         aria-describedby={description ? "modal-description" : undefined}
         tabIndex={-1}
-        className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl focus:outline-none"
+        className="w-full max-w-md rounded-2xl border-2 border-slate-900 bg-white p-6 shadow-[6px_6px_0px_0px_#0f172a] focus:outline-none"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -111,7 +112,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border-2 border-slate-900 bg-white text-slate-900 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>

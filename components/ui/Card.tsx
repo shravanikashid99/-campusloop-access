@@ -9,11 +9,11 @@ interface CardProps {
 
 const LEFT_BORDER: Record<NonNullable<CardProps["accentLeft"]>, string> = {
   none: "",
-  red: "border-l-4 border-l-red-500",
-  amber: "border-l-4 border-l-amber-500",
-  green: "border-l-4 border-l-green-500",
-  purple: "border-l-4 border-l-purple-500",
-  indigo: "border-l-4 border-l-indigo-500",
+  red: "border-l-[6px] border-l-rose-500",
+  amber: "border-l-[6px] border-l-amber-400",
+  green: "border-l-[6px] border-l-emerald-500",
+  purple: "border-l-[6px] border-l-fuchsia-500",
+  indigo: "border-l-[6px] border-l-violet-600",
 };
 
 export function Card({
@@ -24,10 +24,8 @@ export function Card({
 }: CardProps) {
   return (
     <div
-      className={`rounded-xl border bg-white p-5 shadow-sm ${
-        highlighted
-          ? "border-purple-300 bg-purple-50/40 ring-1 ring-purple-200"
-          : "border-slate-200"
+      className={`rounded-2xl border-2 border-slate-900 p-5 shadow-[4px_4px_0px_0px_#0f172a] ${
+        highlighted ? "bg-fuchsia-50" : "bg-white"
       } ${LEFT_BORDER[accentLeft]} ${className}`}
     >
       {children}

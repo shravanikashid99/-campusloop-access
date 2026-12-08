@@ -202,9 +202,9 @@ export function DashboardClient({ data }: DashboardClientProps) {
         ) : (
           <>
             {/* Desktop Table */}
-            <div className="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm md:block">
+            <div className="hidden overflow-hidden rounded-2xl border-2 border-slate-900 bg-white shadow-[4px_4px_0px_0px_#0f172a] md:block">
               <table className="w-full border-collapse text-left text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                <thead className="border-b-2 border-slate-900 bg-lime-100 text-xs font-bold uppercase tracking-wide text-slate-900">
                   <tr>
                     <th scope="col" className="px-4 py-3">
                       Asset & Issue
