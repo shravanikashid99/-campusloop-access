@@ -1,5 +1,13 @@
 "use client";
 
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  MapPin,
+  Sparkles,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -9,7 +17,10 @@ import {
   SeverityBadge,
   StatusBadge,
   ZoneBadge,
-} from "@/components/StatusBadges";
+} from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { useToast } from "@/components/ui/Toast";
 import { VoiceTriageBox } from "@/components/VoiceTriageBox";
 import type { TriageResult } from "@/lib/schemas";
 import type {
@@ -59,6 +70,7 @@ export function AssetReportClient({
 }: AssetReportClientProps) {
   const router = useRouter();
   const { reporterId } = useDemo();
+  const { showToast } = useToast();
 
   const [joinNote, setJoinNote] = useState("");
   const [joinSeverity, setJoinSeverity] = useState<Severity>(
@@ -77,7 +89,6 @@ export function AssetReportClient({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   function applyTriageToConfirmScreen(payload: {
     triage: TriageResult;
@@ -85,7 +96,6 @@ export function AssetReportClient({
     warning?: string;
   }) {
     setErrorMsg(null);
-    setSuccessMsg(null);
     setNoticeMsg(payload.warning ?? null);
     setPendingTriage({
       source: payload.source,
@@ -142,7 +152,6 @@ export function AssetReportClient({
 
     setSubmitting(true);
     setErrorMsg(null);
-    setSuccessMsg(null);
 
     try {
       const res = await fetch("/api/reports", {
@@ -175,10 +184,11 @@ export function AssetReportClient({
       setTitle("");
       setJoinNote("");
       setNoticeMsg(null);
-      setSuccessMsg(
+      showToast(
         data.mode === "joined"
-          ? "Report merged into the active issue. You can verify the fix once staff resolves it."
+          ? "Joined the open issue! You can verify the fix later."
           : "Issue reported! Staff can now see it in the queue.",
+        "success",
       );
       router.refresh();
     } catch {
@@ -194,7 +204,6 @@ export function AssetReportClient({
 
     setSubmitting(true);
     setErrorMsg(null);
-    setSuccessMsg(null);
 
     const text = joinNote.trim() || "Seeing the same issue on this asset.";
 
@@ -213,19 +222,16 @@ export function AssetReportClient({
         }),
       });
 
-      const data = (await res.json()) as {
-        error?: string;
-        issue?: Issue;
-      };
-
+      const data = (await res.json()) as { error?: string };
       if (!res.ok) {
         setErrorMsg(data.error ?? "Failed to join this issue.");
         return;
       }
 
       setJoinNote("");
-      setSuccessMsg(
-        "You joined this open issue. You can now verify the fix once staff resolves it.",
+      showToast(
+        "Joined! You will be able to verify when staff posts a fix.",
+        "success",
       );
       router.refresh();
     } catch {
@@ -241,7 +247,6 @@ export function AssetReportClient({
 
     setSubmitting(true);
     setErrorMsg(null);
-    setSuccessMsg(null);
 
     const trimmedDesc = description.trim();
     const trimmedTitle = title.trim();
@@ -274,10 +279,11 @@ export function AssetReportClient({
 
       setDescription("");
       setTitle("");
-      setSuccessMsg(
+      showToast(
         data.mode === "joined"
-          ? "An open issue already existed — your report was merged into it."
+          ? "Merged into existing open issue."
           : "Issue reported! Staff can now see it in the queue.",
+        "success",
       );
       router.refresh();
     } catch {
@@ -289,62 +295,74 @@ export function AssetReportClient({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2 text-sm text-slate-600">
-        <Link href="/" className="hover:text-slate-900 hover:underline">
-          ← All assets
+      <div>
+        <Link
+          href="/"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          All assets
         </Link>
       </div>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      {/* Asset Header Card */}
+      <Card highlighted={asset.chronic_flag}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">{asset.name}</h1>
-            <p className="mt-1 text-sm text-slate-600">{asset.location}</p>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              {asset.name}
+            </h1>
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600">
+              <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{asset.location}</span>
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <ZoneBadge zone={asset.zone_type} />
             {asset.chronic_flag && <ChronicBadge />}
           </div>
         </div>
-      </section>
+      </Card>
 
       <div aria-live="polite" className="space-y-2">
         {errorMsg && (
           <div
             role="alert"
-            className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-900"
           >
-            {errorMsg}
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{errorMsg}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setErrorMsg(null)}
+              className="text-xs font-semibold underline hover:text-red-950"
+            >
+              Dismiss
+            </button>
           </div>
         )}
         {noticeMsg && (
-          <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950">
+          <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950">
             {noticeMsg}
-          </div>
-        )}
-        {successMsg && (
-          <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
-            {successMsg}
           </div>
         )}
       </div>
 
       {pendingTriage && (
-        <section
-          aria-labelledby="confirm-triage-heading"
-          className="rounded-xl border-2 border-teal-500 bg-white p-6 shadow-md"
+        <Card
+          accentLeft="indigo"
+          className="border-indigo-300 ring-2 ring-indigo-100"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2
-              id="confirm-triage-heading"
-              className="text-lg font-bold text-slate-900"
-            >
+            <h2 className="text-lg font-bold text-slate-900">
               Confirm & Edit Before Submitting
             </h2>
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                 pendingTriage.source === "gemini"
-                  ? "bg-teal-100 text-teal-900"
+                  ? "bg-indigo-100 text-indigo-800"
                   : "bg-amber-100 text-amber-900"
               }`}
             >
@@ -376,7 +394,7 @@ export function AssetReportClient({
                 onChange={(e) =>
                   setPendingTriage({ ...pendingTriage, title: e.target.value })
                 }
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
               />
             </div>
 
@@ -399,7 +417,7 @@ export function AssetReportClient({
                     translated_text: e.target.value,
                   })
                 }
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
               />
             </div>
 
@@ -422,7 +440,7 @@ export function AssetReportClient({
                       language: e.target.value,
                     })
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
                 />
               </div>
 
@@ -442,7 +460,7 @@ export function AssetReportClient({
                       category: e.target.value as Category,
                     })
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
                 >
                   {CATEGORIES.map((c) => (
                     <option key={c.value} value={c.value}>
@@ -468,7 +486,7 @@ export function AssetReportClient({
                       severity: e.target.value as Severity,
                     })
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
                 >
                   {SEVERITIES.map((s) => (
                     <option key={s.value} value={s.value}>
@@ -479,7 +497,7 @@ export function AssetReportClient({
               </div>
             </div>
 
-            <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+            <div className="rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
               <span className="font-semibold text-slate-700">
                 Original transcript:
               </span>{" "}
@@ -487,83 +505,74 @@ export function AssetReportClient({
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <button
+              <Button
                 type="submit"
-                disabled={submitting || !reporterId}
-                className="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-teal-800 disabled:opacity-60"
+                size="lg"
+                loading={submitting}
+                disabled={!reporterId}
               >
-                {submitting
-                  ? "Submitting..."
-                  : initialIssue
-                    ? "Confirm & Join Issue"
-                    : "Confirm & Submit Report"}
-              </button>
-              <button
+                {initialIssue
+                  ? "Confirm & Join Issue"
+                  : "Confirm & Submit Report"}
+              </Button>
+              <Button
                 type="button"
+                variant="secondary"
                 disabled={submitting}
                 onClick={() => setPendingTriage(null)}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Discard
-              </button>
+              </Button>
             </div>
           </form>
-        </section>
+        </Card>
       )}
 
       {initialIssue ? (
-        <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <Card className="space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-1.5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                Active Issue (Duplicate reports merge here)
+            <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
+                Active Issue — Duplicate reports merge here
               </p>
               <h2 className="text-xl font-bold text-slate-900">
                 {initialIssue.title}
               </h2>
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={initialIssue.status} />
                 <SeverityBadge severity={initialIssue.severity} />
-                <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium capitalize text-slate-700">
+                <span className="rounded-md bg-slate-100 px-2.5 py-0.5 text-xs font-medium capitalize text-slate-700">
                   {initialIssue.category}
                 </span>
-                <span className="text-xs font-medium text-slate-700">
+                <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-800">
+                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
                   {initialIssue.report_count}{" "}
-                  {initialIssue.report_count === 1 ? "report" : "reports"}
+                  {initialIssue.report_count === 1
+                    ? "person affected"
+                    : "people affected"}
                 </span>
-                {initialIssue.reopen_count > 0 && (
-                  <span className="text-xs font-semibold text-rose-700">
-                    Reopened {initialIssue.reopen_count}×
-                  </span>
-                )}
               </div>
             </div>
 
             <Link
               href={`/issue/${initialIssue.id}`}
-              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
             >
-              View timeline →
+              View timeline
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
 
-          <VoiceTriageBox
-            assetName={asset.name}
-            disabled={submitting}
-            onTriaged={applyTriageToConfirmScreen}
-            onNotice={(msg) => setNoticeMsg(msg)}
-          />
-
           <form
             onSubmit={handleJoinIssue}
-            className="space-y-4 rounded-lg border border-teal-200 bg-teal-50/60 p-4"
+            className="space-y-4 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4"
           >
             <div>
               <label
                 htmlFor="join-note"
                 className="block text-sm font-medium text-slate-800"
               >
-                Or add a quick text note (optional)
+                Add a quick note (optional)
               </label>
               <input
                 id="join-note"
@@ -571,7 +580,7 @@ export function AssetReportClient({
                 value={joinNote}
                 onChange={(e) => setJoinNote(e.target.value)}
                 placeholder="e.g., Still sparking or leaking near the switchboard"
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
               />
             </div>
 
@@ -586,7 +595,7 @@ export function AssetReportClient({
                 id="join-severity"
                 value={joinSeverity}
                 onChange={(e) => setJoinSeverity(e.target.value as Severity)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 sm:w-auto"
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20 sm:w-auto"
               >
                 {SEVERITIES.map((s) => (
                   <option key={s.value} value={s.value}>
@@ -596,14 +605,23 @@ export function AssetReportClient({
               </select>
             </div>
 
-            <button
+            <Button
               type="submit"
-              disabled={submitting || !reporterId}
-              className="w-full rounded-lg bg-teal-700 px-5 py-3 text-base font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+              size="lg"
+              fullWidth
+              loading={submitting}
+              disabled={!reporterId}
             >
-              {submitting ? "Joining issue..." : "I'm seeing this too"}
-            </button>
+              I&apos;m seeing this too
+            </Button>
           </form>
+
+          <VoiceTriageBox
+            assetName={asset.name}
+            disabled={submitting}
+            onTriaged={applyTriageToConfirmScreen}
+            onNotice={(msg) => setNoticeMsg(msg)}
+          />
 
           {initialReports.length > 0 && (
             <div className="space-y-2 border-t border-slate-100 pt-4">
@@ -614,7 +632,7 @@ export function AssetReportClient({
                 {initialReports.map((rep) => (
                   <li
                     key={rep.id ?? `${rep.reporter_id}-${rep.created_at}`}
-                    className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm"
                   >
                     <p className="text-slate-900">{rep.translated_text}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
@@ -629,15 +647,15 @@ export function AssetReportClient({
               </ul>
             </div>
           )}
-        </section>
+        </Card>
       ) : (
-        <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <Card className="space-y-6">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
               Report a Problem
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              Record a voice note in any language or type a description below.
+              No open issue on this asset right now. Use voice or type below.
             </p>
           </div>
 
@@ -654,7 +672,7 @@ export function AssetReportClient({
                 htmlFor="report-description"
                 className="block text-sm font-medium text-slate-800"
               >
-                Or describe what is wrong <span className="text-rose-600">*</span>
+                Or type it <span className="text-red-600">*</span>
               </label>
               <textarea
                 id="report-description"
@@ -664,23 +682,23 @@ export function AssetReportClient({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Describe the leak, electrical fault, broken latch, or safety hazard..."
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
               />
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <button
+              <Button
                 type="button"
-                disabled={classifyingText || description.trim().length < 3}
+                variant="secondary"
+                loading={classifyingText}
+                disabled={description.trim().length < 3}
                 onClick={handleAnalyzeText}
-                className="rounded-lg border border-teal-700 bg-white px-4 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {classifyingText
-                  ? "Classifying..."
-                  : "Auto-classify & review text"}
-              </button>
+                <Sparkles className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                Auto-classify & review text
+              </Button>
               <span className="text-xs text-slate-500">
-                Uses Gemini AI when configured, or keyword fallback otherwise.
+                Uses Gemini AI when configured, or keyword fallback.
               </span>
             </div>
 
@@ -698,7 +716,7 @@ export function AssetReportClient({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Auto-filled from your description if left blank"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
               />
             </div>
 
@@ -714,7 +732,7 @@ export function AssetReportClient({
                   id="report-category"
                   value={category}
                   onChange={(e) => setCategory(e.target.value as Category)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
                 >
                   {CATEGORIES.map((c) => (
                     <option key={c.value} value={c.value}>
@@ -735,7 +753,7 @@ export function AssetReportClient({
                   id="report-severity"
                   value={severity}
                   onChange={(e) => setSeverity(e.target.value as Severity)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
+                  className="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
                 >
                   {SEVERITIES.map((s) => (
                     <option key={s.value} value={s.value}>
@@ -746,15 +764,17 @@ export function AssetReportClient({
               </div>
             </div>
 
-            <button
+            <Button
               type="submit"
-              disabled={submitting || !reporterId}
-              className="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+              size="lg"
+              fullWidth
+              loading={submitting}
+              disabled={!reporterId}
             >
-              {submitting ? "Submitting..." : "Submit Report"}
-            </button>
+              Submit Report
+            </Button>
           </form>
-        </section>
+        </Card>
       )}
     </div>
   );

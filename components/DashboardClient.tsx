@@ -1,37 +1,72 @@
 "use client";
 
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Inbox,
+  RotateCcw,
+  ShieldAlert,
+  Wrench,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useDemo } from "@/components/DemoProvider";
 import {
   ChronicBadge,
   SeverityBadge,
   StatusBadge,
   ZoneBadge,
-} from "@/components/StatusBadges";
-import type { DashboardData } from "@/lib/campusRepo";
+} from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StatCard } from "@/components/ui/StatCard";
+import { useToast } from "@/components/ui/Toast";
+import type { DashboardData, DashboardIssueItem } from "@/lib/campusRepo";
+import { formatRelativeTime } from "@/lib/formatTime";
+import type { Severity } from "@/lib/types";
 
 interface DashboardClientProps {
   data: DashboardData;
 }
 
+const SEVERITY_ACCENT: Record<Severity, "red" | "amber" | "green"> = {
+  critical: "red",
+  medium: "amber",
+  low: "green",
+};
+
+const ROW_BORDER: Record<Severity, string> = {
+  critical: "border-l-4 border-l-red-500",
+  medium: "border-l-4 border-l-amber-500",
+  low: "border-l-4 border-l-green-500",
+};
+
 export function DashboardClient({ data }: DashboardClientProps) {
   const router = useRouter();
   const { role, setRole } = useDemo();
+  const { showToast } = useToast();
 
-  const [notesByIssue, setNotesByIssue] = useState<Record<string, string>>({});
   const [busyIssueId, setBusyIssueId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+
+  const [fixModalItem, setFixModalItem] = useState<DashboardIssueItem | null>(
+    null,
+  );
+  const [fixNote, setFixNote] = useState("");
 
   async function runStaffAction(
     issueId: string,
     action: "start_work" | "post_fix",
+    note: string,
   ) {
     setBusyIssueId(issueId);
     setErrorMsg(null);
-    setStatusMsg(null);
 
     try {
       const res = await fetch(`/api/issues/${issueId}/staff-action`, {
@@ -40,260 +75,376 @@ export function DashboardClient({ data }: DashboardClientProps) {
           "Content-Type": "application/json",
           "x-campus-role": role,
         },
-        body: JSON.stringify({
-          action,
-          note: notesByIssue[issueId] ?? "",
-        }),
+        body: JSON.stringify({ action, note }),
       });
 
       const payload = (await res.json()) as { error?: string };
       if (!res.ok) {
         setErrorMsg(payload.error ?? "Failed to update issue.");
-        return;
+        return false;
       }
 
-      setNotesByIssue((prev) => ({ ...prev, [issueId]: "" }));
-      setStatusMsg(
+      showToast(
         action === "start_work"
           ? "Issue marked In Progress."
           : "Fix posted — awaiting reporter confirmation.",
+        "success",
       );
       router.refresh();
+      return true;
     } catch {
       setErrorMsg("Network error while updating issue.");
+      return false;
     } finally {
       setBusyIssueId(null);
     }
   }
 
-  const summaryCards = [
-    {
-      label: "Open issues",
-      value: data.summary.openCount,
-      tone: "border-slate-200 bg-white text-slate-900",
-    },
-    {
-      label: "Awaiting confirmation",
-      value: data.summary.awaitingConfirmationCount,
-      tone: "border-amber-200 bg-amber-50 text-amber-950",
-    },
-    {
-      label: "Reopened",
-      value: data.summary.reopenedCount,
-      tone: "border-rose-200 bg-rose-50 text-rose-950",
-    },
-    {
-      label: "Chronic assets",
-      value: data.summary.chronicAssetsCount,
-      tone: "border-rose-300 bg-rose-100 text-rose-950",
-    },
-  ];
+  async function handlePostFixSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!fixModalItem) return;
+    const ok = await runStaffAction(
+      fixModalItem.issue.id,
+      "post_fix",
+      fixNote,
+    );
+    if (ok) {
+      setFixModalItem(null);
+      setFixNote("");
+    }
+  }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Staff Maintenance Queue
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Sorted by highest severity, most reports, then oldest first. Staff
-            can post fixes, but only reporters can close an issue.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Staff Maintenance Queue"
+        description="Sorted by severity, then people affected, then oldest first. Only reporters can close an issue."
+      />
 
       {role !== "staff" && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
-          <span>
-            You are currently in <strong>Reporter view</strong>. Switch to{" "}
-            <strong>Staff view</strong> to start work or post fixes.
-          </span>
-          <button
-            type="button"
-            onClick={() => setRole("staff")}
-            className="rounded-lg bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800"
-          >
-            Switch to Staff view
-          </button>
-        </div>
+        <Card accentLeft="indigo" className="bg-indigo-50/50">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-slate-800">
+              You are currently in <strong>Reporter view</strong>. Switch to{" "}
+              <strong>Staff view</strong> to start work or post fixes.
+            </p>
+            <Button onClick={() => setRole("staff")}>
+              Switch to Staff view
+            </Button>
+          </div>
+        </Card>
       )}
 
+      {/* 4 StatCards */}
       <section
         aria-label="Queue summary"
         className="grid grid-cols-2 gap-3 sm:grid-cols-4"
       >
-        {summaryCards.map((card) => (
-          <div
-            key={card.label}
-            className={`rounded-xl border p-4 shadow-sm ${card.tone}`}
-          >
-            <p className="text-xs font-medium opacity-80">{card.label}</p>
-            <p className="mt-1 text-2xl font-bold">{card.value}</p>
-          </div>
-        ))}
+        <StatCard
+          label="Open issues"
+          value={data.summary.openCount}
+          tone="slate"
+          icon={<AlertTriangle className="h-4 w-4" aria-hidden="true" />}
+        />
+        <StatCard
+          label="Awaiting confirmation"
+          value={data.summary.awaitingConfirmationCount}
+          tone="amber"
+          icon={<Clock className="h-4 w-4" aria-hidden="true" />}
+        />
+        <StatCard
+          label="Reopened"
+          value={data.summary.reopenedCount}
+          tone="red"
+          icon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
+        />
+        <StatCard
+          label="Chronic assets"
+          value={data.summary.chronicAssetsCount}
+          tone="purple"
+          icon={<ShieldAlert className="h-4 w-4" aria-hidden="true" />}
+        />
       </section>
 
-      <div aria-live="polite" className="space-y-2">
-        {errorMsg && (
-          <div
-            role="alert"
-            className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-900"
+      {errorMsg && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-900"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setErrorMsg(null)}
+            className="text-xs font-semibold underline"
           >
-            {errorMsg}
-          </div>
-        )}
-        {statusMsg && (
-          <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
-            {statusMsg}
-          </div>
-        )}
-      </div>
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <section aria-labelledby="active-queue-heading" className="space-y-3">
         <h2
           id="active-queue-heading"
-          className="text-lg font-semibold text-slate-900"
+          className="text-lg font-bold text-slate-900"
         >
           Active Issues ({data.queue.length})
         </h2>
 
         {data.queue.length === 0 ? (
-          <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-            No active issues in the queue right now.
-          </div>
+          <EmptyState
+            icon={<Inbox className="h-6 w-6" aria-hidden="true" />}
+            title="All caught up"
+            description="No active facility issues need attention right now."
+          />
         ) : (
-          <div className="space-y-4">
-            {data.queue.map(({ issue, asset }) => {
-              const isBusy = busyIssueId === issue.id;
-              const noteValue = notesByIssue[issue.id] ?? "";
-              const canStart = issue.status === "open";
-              const canPostFix =
-                issue.status === "open" || issue.status === "in_progress";
+          <>
+            {/* Desktop Table */}
+            <div className="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm md:block">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <tr>
+                    <th scope="col" className="px-4 py-3">
+                      Asset & Issue
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      Severity & Status
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      Reports
+                    </th>
+                    <th scope="col" className="px-4 py-3">
+                      Age
+                    </th>
+                    <th scope="col" className="px-4 py-3 text-right">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {data.queue.map((item) => {
+                    const { issue, asset } = item;
+                    const isBusy = busyIssueId === issue.id;
+                    const canStart = issue.status === "open";
+                    const canPostFix =
+                      issue.status === "open" || issue.status === "in_progress";
 
-              return (
-                <article
-                  key={issue.id}
-                  className={`rounded-xl border bg-white p-5 shadow-sm ${
-                    asset.chronic_flag
-                      ? "border-rose-400 bg-rose-50/30 ring-1 ring-rose-300"
-                      : "border-slate-200"
-                  }`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          href={`/asset/${asset.id}`}
-                          className="text-sm font-semibold text-teal-800 hover:underline"
-                        >
-                          {asset.name}
-                        </Link>
-                        <ZoneBadge zone={asset.zone_type} />
-                        {asset.chronic_flag && <ChronicBadge />}
-                      </div>
-                      <p className="text-xs text-slate-600">{asset.location}</p>
-                      <h3 className="pt-1 text-base font-bold text-slate-900">
-                        <Link
-                          href={`/issue/${issue.id}`}
-                          className="hover:text-teal-800 hover:underline"
-                        >
-                          {issue.title}
-                        </Link>
-                      </h3>
+                    return (
+                      <tr
+                        key={issue.id}
+                        className={`${ROW_BORDER[issue.severity]} ${
+                          asset.chronic_flag
+                            ? "bg-purple-50/50"
+                            : "hover:bg-slate-50/70"
+                        }`}
+                      >
+                        <td className="px-4 py-3.5 align-top">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Link
+                              href={`/asset/${asset.id}`}
+                              className="text-xs font-semibold text-indigo-700 hover:underline"
+                            >
+                              {asset.name}
+                            </Link>
+                            <ZoneBadge zone={asset.zone_type} />
+                            {asset.chronic_flag && <ChronicBadge />}
+                          </div>
+                          <Link
+                            href={`/issue/${issue.id}`}
+                            className="mt-1 block font-semibold text-slate-900 hover:text-indigo-700 hover:underline"
+                          >
+                            {issue.title}
+                          </Link>
+                          {asset.chronic_flag && (
+                            <p className="mt-1 text-xs font-medium text-purple-800">
+                              Consider replacing — repeated failures on this
+                              asset.
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 align-top">
+                          <div className="flex flex-col items-start gap-1.5">
+                            <SeverityBadge severity={issue.severity} />
+                            <StatusBadge status={issue.status} />
+                          </div>
+                        </td>
+                        <td className="px-4 py-3.5 align-top text-xs font-semibold text-slate-700">
+                          <div>{issue.report_count} reports</div>
+                          {issue.reopen_count > 0 && (
+                            <div className="mt-0.5 text-red-700">
+                              Reopened {issue.reopen_count}×
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 align-top text-xs text-slate-600">
+                          {formatRelativeTime(issue.created_at)}
+                        </td>
+                        <td className="px-4 py-3.5 text-right align-top">
+                          {role === "staff" ? (
+                            canPostFix ? (
+                              <div className="inline-flex items-center gap-2">
+                                {canStart && (
+                                  <Button
+                                    variant="secondary"
+                                    loading={isBusy}
+                                    onClick={() =>
+                                      void runStaffAction(
+                                        issue.id,
+                                        "start_work",
+                                        "",
+                                      )
+                                    }
+                                    className="text-xs"
+                                  >
+                                    <Wrench
+                                      className="h-3.5 w-3.5"
+                                      aria-hidden="true"
+                                    />
+                                    Start work
+                                  </Button>
+                                )}
+                                <Button
+                                  loading={isBusy}
+                                  onClick={() => {
+                                    setFixNote("");
+                                    setFixModalItem(item);
+                                  }}
+                                  className="text-xs"
+                                >
+                                  Post fix
+                                </Button>
+                              </div>
+                            ) : (
+                              <span className="text-xs font-medium text-amber-800">
+                                Awaiting reporter
+                              </span>
+                            )
+                          ) : (
+                            <Link
+                              href={`/issue/${issue.id}`}
+                              className="inline-flex min-h-[44px] items-center text-xs font-semibold text-indigo-700 hover:underline"
+                            >
+                              Timeline →
+                            </Link>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Stacked Cards */}
+            <div className="space-y-3 md:hidden">
+              {data.queue.map((item) => {
+                const { issue, asset } = item;
+                const isBusy = busyIssueId === issue.id;
+                const canStart = issue.status === "open";
+                const canPostFix =
+                  issue.status === "open" || issue.status === "in_progress";
+
+                return (
+                  <Card
+                    key={issue.id}
+                    accentLeft={SEVERITY_ACCENT[issue.severity]}
+                    highlighted={asset.chronic_flag}
+                    className="space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Link
+                        href={`/asset/${asset.id}`}
+                        className="text-xs font-semibold text-indigo-700 hover:underline"
+                      >
+                        {asset.name}
+                      </Link>
+                      <span className="text-xs text-slate-500">
+                        {formatRelativeTime(issue.created_at)}
+                      </span>
                     </div>
 
-                    <Link
-                      href={`/issue/${issue.id}`}
-                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-                    >
-                      Timeline →
-                    </Link>
-                  </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <ZoneBadge zone={asset.zone_type} />
+                      {asset.chronic_flag && <ChronicBadge />}
+                    </div>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                    <SeverityBadge severity={issue.severity} />
-                    <StatusBadge status={issue.status} />
-                    <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium capitalize text-slate-700">
-                      {issue.category}
-                    </span>
-                    <span className="font-medium text-slate-700">
-                      {issue.report_count}{" "}
-                      {issue.report_count === 1 ? "report" : "reports"}
-                    </span>
-                    {issue.reopen_count > 0 && (
-                      <span className="font-semibold text-rose-700">
-                        Reopened {issue.reopen_count}×
-                      </span>
+                    <h3 className="text-base font-bold text-slate-900">
+                      <Link
+                        href={`/issue/${issue.id}`}
+                        className="hover:text-indigo-700 hover:underline"
+                      >
+                        {issue.title}
+                      </Link>
+                    </h3>
+
+                    {asset.chronic_flag && (
+                      <p className="text-xs font-medium text-purple-800">
+                        Consider replacing — repeated failures on this asset.
+                      </p>
                     )}
-                  </div>
 
-                  {role === "staff" && (
-                    <div className="mt-4 border-t border-slate-100 pt-3">
-                      {canPostFix ? (
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                          <label
-                            htmlFor={`fix-note-${issue.id}`}
-                            className="sr-only"
-                          >
-                            Staff note for {issue.title}
-                          </label>
-                          <input
-                            id={`fix-note-${issue.id}`}
-                            type="text"
-                            value={noteValue}
-                            onChange={(e) =>
-                              setNotesByIssue((prev) => ({
-                                ...prev,
-                                [issue.id]: e.target.value,
-                              }))
-                            }
-                            placeholder="Add work or fix note (e.g., Replaced valve seal)..."
-                            className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20"
-                          />
-                          <div className="flex items-center gap-2">
-                            {canStart && (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={() =>
-                                  runStaffAction(issue.id, "start_work")
-                                }
-                                className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
-                              >
-                                {isBusy ? "Working..." : "Start work"}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                runStaffAction(issue.id, "post_fix")
-                              }
-                              className="rounded-lg bg-teal-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-                            >
-                              {isBusy ? "Saving..." : "Post fix"}
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <p className="text-xs font-medium text-amber-800">
-                          Fix posted — waiting for a participating reporter to
-                          confirm &ldquo;Works now&rdquo; or &ldquo;Still
-                          broken&rdquo;.
-                        </p>
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <SeverityBadge severity={issue.severity} />
+                      <StatusBadge status={issue.status} />
+                      <span className="font-medium text-slate-700">
+                        {issue.report_count} reports
+                      </span>
+                      {issue.reopen_count > 0 && (
+                        <span className="font-semibold text-red-700">
+                          Reopened {issue.reopen_count}×
+                        </span>
                       )}
                     </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
+
+                    {role === "staff" && (
+                      <div className="border-t border-slate-100 pt-3">
+                        {canPostFix ? (
+                          <div className="grid grid-cols-2 gap-2">
+                            {canStart && (
+                              <Button
+                                variant="secondary"
+                                loading={isBusy}
+                                onClick={() =>
+                                  void runStaffAction(
+                                    issue.id,
+                                    "start_work",
+                                    "",
+                                  )
+                                }
+                              >
+                                Start work
+                              </Button>
+                            )}
+                            <Button
+                              loading={isBusy}
+                              onClick={() => {
+                                setFixNote("");
+                                setFixModalItem(item);
+                              }}
+                              className={!canStart ? "col-span-2" : ""}
+                            >
+                              Post fix
+                            </Button>
+                          </div>
+                        ) : (
+                          <p className="text-xs font-medium text-amber-800">
+                            Fix posted — awaiting reporter confirmation.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </Card>
+                );
+              })}
+            </div>
+          </>
         )}
       </section>
 
       {data.recentlyClosed.length > 0 && (
-        <section aria-labelledby="closed-heading" className="space-y-2 pt-2">
+        <section aria-labelledby="closed-heading" className="space-y-3 pt-2">
           <h2
             id="closed-heading"
             className="text-sm font-semibold uppercase tracking-wide text-slate-500"
@@ -305,20 +456,75 @@ export function DashboardClient({ data }: DashboardClientProps) {
               <Link
                 key={issue.id}
                 href={`/issue/${issue.id}`}
-                className="rounded-lg border border-slate-200 bg-white p-4 hover:border-slate-300"
+                className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-slate-900">
-                    {asset.name}
-                  </span>
-                  <StatusBadge status={issue.status} />
-                </div>
-                <p className="mt-1 text-xs text-slate-600">{issue.title}</p>
+                <Card className="hover:border-slate-300">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-slate-900">
+                      {asset.name}
+                    </span>
+                    <StatusBadge status={issue.status} />
+                  </div>
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-600">
+                    <CheckCircle2
+                      className="h-3.5 w-3.5 text-green-600"
+                      aria-hidden="true"
+                    />
+                    {issue.title}
+                  </p>
+                </Card>
               </Link>
             ))}
           </div>
         </section>
       )}
+
+      {/* Accessible Post Fix Modal */}
+      <Modal
+        open={Boolean(fixModalItem)}
+        onClose={() => {
+          if (!busyIssueId) setFixModalItem(null);
+        }}
+        title="Post Fix for Verification"
+        description={
+          fixModalItem
+            ? `${fixModalItem.asset.name} — ${fixModalItem.issue.title}`
+            : undefined
+        }
+      >
+        <form onSubmit={handlePostFixSubmit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="modal-fix-note"
+              className="block text-sm font-medium text-slate-800"
+            >
+              What was repaired?
+            </label>
+            <textarea
+              id="modal-fix-note"
+              rows={3}
+              value={fixNote}
+              onChange={(e) => setFixNote(e.target.value)}
+              placeholder="e.g., Replaced worn valve gasket and tested for 10 minutes."
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/20"
+            />
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={Boolean(busyIssueId)}
+              onClick={() => setFixModalItem(null)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" loading={Boolean(busyIssueId)}>
+              Confirm & Post Fix
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

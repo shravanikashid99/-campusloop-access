@@ -1,9 +1,14 @@
 "use client";
 
+import { MapPin, Printer } from "lucide-react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
-import { ChronicBadge, ZoneBadge } from "@/components/StatusBadges";
+import { ChronicBadge, ZoneBadge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { Asset } from "@/lib/types";
 
 interface QrPrintClientProps {
@@ -50,24 +55,17 @@ export function QrPrintClient({ assets, initialOrigin }: QrPrintClientProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Printable Asset QR Labels
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Print and stick these labels on campus equipment. Each QR links
-            directly to its reporting page.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:ring-offset-2"
-        >
-          Print QR Sheets
-        </button>
+      <div className="print:hidden">
+        <PageHeader
+          title="Printable Asset QR Labels"
+          description="Print and attach these labels to campus equipment. Each QR links directly to its reporting page."
+          actions={
+            <Button onClick={() => window.print()}>
+              <Printer className="h-4 w-4" aria-hidden="true" />
+              Print
+            </Button>
+          }
+        />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-2">
@@ -76,21 +74,25 @@ export function QrPrintClient({ assets, initialOrigin }: QrPrintClientProps) {
           const qrSrc = qrMap[asset.id];
 
           return (
-            <article
+            <Card
               key={asset.id}
-              className="flex break-inside-avoid flex-col items-center rounded-xl border border-slate-300 bg-white p-5 text-center shadow-sm print:shadow-none"
+              highlighted={asset.chronic_flag}
+              className="flex break-inside-avoid flex-col items-center text-center print:shadow-none"
             >
               <div className="flex flex-wrap items-center justify-center gap-1.5">
                 <ZoneBadge zone={asset.zone_type} />
                 {asset.chronic_flag && <ChronicBadge />}
               </div>
 
-              <h2 className="mt-2 text-base font-bold text-slate-900">
+              <h2 className="mt-2.5 text-base font-bold text-slate-900">
                 {asset.name}
               </h2>
-              <p className="text-xs text-slate-600">{asset.location}</p>
+              <p className="mt-0.5 flex items-center justify-center gap-1 text-xs text-slate-600">
+                <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{asset.location}</span>
+              </p>
 
-              <div className="my-4 flex h-[180px] w-[180px] items-center justify-center rounded-lg border border-slate-200 bg-white p-2">
+              <div className="my-4 flex h-[180px] w-[180px] items-center justify-center rounded-xl border border-slate-200 bg-white p-2">
                 {qrSrc ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -100,9 +102,7 @@ export function QrPrintClient({ assets, initialOrigin }: QrPrintClientProps) {
                     height={164}
                   />
                 ) : (
-                  <span className="text-xs text-slate-400">
-                    Generating QR...
-                  </span>
+                  <Skeleton className="h-[164px] w-[164px]" />
                 )}
               </div>
 
@@ -111,12 +111,12 @@ export function QrPrintClient({ assets, initialOrigin }: QrPrintClientProps) {
               </p>
               <Link
                 href={targetPath}
-                className="mt-1 break-all font-mono text-[11px] text-teal-800 hover:underline print:text-slate-700"
+                className="mt-1 break-all font-mono text-[11px] text-indigo-700 hover:underline print:text-slate-700"
               >
                 {origin}
                 {targetPath}
               </Link>
-            </article>
+            </Card>
           );
         })}
       </div>

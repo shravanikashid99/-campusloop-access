@@ -1,15 +1,24 @@
+import { Card } from "@/components/ui/Card";
+import { Skeleton } from "@/components/ui/Skeleton";
+
 export default function Loading() {
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
-    >
-      <div className="h-6 w-48 animate-pulse rounded bg-slate-200" />
-      <div className="h-4 w-full max-w-md animate-pulse rounded bg-slate-100" />
-      <div className="grid gap-4 pt-2 sm:grid-cols-2">
-        <div className="h-28 animate-pulse rounded-xl bg-slate-100" />
-        <div className="h-28 animate-pulse rounded-xl bg-slate-100" />
+    <div role="status" aria-live="polite" className="space-y-6">
+      <Card className="space-y-3">
+        <Skeleton className="h-7 w-56" />
+        <Skeleton className="h-4 w-full max-w-lg" />
+      </Card>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Card className="space-y-3">
+          <Skeleton className="h-5 w-44" />
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-6 w-24" />
+        </Card>
+        <Card className="space-y-3">
+          <Skeleton className="h-5 w-44" />
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-6 w-24" />
+        </Card>
       </div>
       <span className="sr-only">Loading Campus Loop...</span>
     </div>

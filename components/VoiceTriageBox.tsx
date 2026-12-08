@@ -1,5 +1,6 @@
 "use client";
 
+import { Loader2, Mic, MicOff, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { TriageResult } from "@/lib/schemas";
 
@@ -68,7 +69,7 @@ export function VoiceTriageBox({
 
   async function uploadAudioBlob(blob: Blob) {
     if (blob.size === 0) {
-      onNotice("Recording was too short. Hold the button while speaking.");
+      onNotice("Recording was too short. Hold the mic button while speaking.");
       return;
     }
     if (blob.size > MAX_AUDIO_BYTES) {
@@ -120,7 +121,6 @@ export function VoiceTriageBox({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!activeRef.current) {
-        // User released button before mic permission resolved
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -175,26 +175,32 @@ export function VoiceTriageBox({
 
   if (!micSupported) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
-        Microphone unavailable in this browser — type your report below (works
-        with keyword auto-classification).
+      <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+        <MicOff className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+        <span>
+          Microphone unavailable in this browser — type your report below
+          (auto-classifies with keywords).
+        </span>
       </div>
     );
   }
 
   return (
-    <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-slate-900">
-            Voice Report (Any Language)
-          </p>
-          <p className="text-xs text-slate-600">
-            Hold to speak up to {MAX_RECORD_SECONDS}s (max 1 MB). Audio is never
-            stored.
-          </p>
-        </div>
+    <div className="flex flex-col items-center rounded-xl border border-indigo-100 bg-indigo-50/50 px-4 py-6 text-center">
+      <p className="text-sm font-bold text-slate-900">
+        Hold to record in any language
+      </p>
+      <p className="mt-0.5 text-xs text-slate-600">
+        Up to {MAX_RECORD_SECONDS}s (max 1 MB). Audio is never stored.
+      </p>
 
+      <div className="relative mt-5 flex items-center justify-center">
+        {recording && (
+          <span
+            aria-hidden="true"
+            className="absolute h-28 w-28 animate-ping rounded-full bg-red-400/40 motion-reduce:animate-none"
+          />
+        )}
         <button
           type="button"
           disabled={disabled || analyzing}
@@ -217,19 +223,42 @@ export function VoiceTriageBox({
             }
           }}
           aria-pressed={recording}
-          className={`select-none rounded-lg px-4 py-2.5 text-sm font-bold text-white shadow-sm transition focus:outline-none focus:ring-2 focus:ring-teal-600 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ${
+          aria-label={
+            analyzing
+              ? "Transcribing and classifying voice recording"
+              : recording
+                ? `Recording ${elapsedSec} of ${MAX_RECORD_SECONDS} seconds. Release to send.`
+                : "Hold to record voice report"
+          }
+          className={`relative flex h-24 w-24 select-none flex-col items-center justify-center rounded-full text-white shadow-lg transition-transform focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none ${
             recording
-              ? "bg-rose-600 hover:bg-rose-700"
-              : "bg-teal-700 hover:bg-teal-800"
+              ? "scale-105 bg-red-600 hover:bg-red-700"
+              : "bg-indigo-600 hover:bg-indigo-700"
           }`}
         >
-          {analyzing
-            ? "Transcribing & classifying..."
-            : recording
-              ? `Recording (${elapsedSec}s / ${MAX_RECORD_SECONDS}s) — Release to send`
-              : "Hold to record voice"}
+          {analyzing ? (
+            <Loader2
+              className="h-8 w-8 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+          ) : recording ? (
+            <Square className="h-7 w-7 fill-current" aria-hidden="true" />
+          ) : (
+            <Mic className="h-8 w-8" aria-hidden="true" />
+          )}
         </button>
       </div>
+
+      <p
+        aria-live="polite"
+        className="mt-3 min-h-[20px] text-xs font-semibold text-slate-700"
+      >
+        {analyzing
+          ? "Transcribing & classifying..."
+          : recording
+            ? `Recording ${elapsedSec}s / ${MAX_RECORD_SECONDS}s — release to send`
+            : "Press and hold mic button"}
+      </p>
     </div>
   );
 }

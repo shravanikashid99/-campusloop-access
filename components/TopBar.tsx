@@ -1,17 +1,21 @@
 "use client";
 
+import { RefreshCw, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { useDemo } from "./DemoProvider";
+import { useDemo } from "@/components/DemoProvider";
+import { Banner } from "@/components/ui/Banner";
+import { Button } from "@/components/ui/Button";
+import { useToast } from "@/components/ui/Toast";
 
 export function TopBar() {
   const pathname = usePathname();
   const router = useRouter();
   const { role, setRole, reporterId } = useDemo();
+  const { showToast } = useToast();
 
   const [resetting, setResetting] = useState(false);
-  const [resetNotice, setResetNotice] = useState<string | null>(null);
 
   const navLinks = [
     { href: "/", label: "Assets" },
@@ -27,7 +31,6 @@ export function TopBar() {
     if (!confirmed) return;
 
     setResetting(true);
-    setResetNotice(null);
 
     try {
       const res = await fetch("/api/demo/reset", {
@@ -38,118 +41,115 @@ export function TopBar() {
 
       const payload = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setResetNotice(payload.error ?? "Failed to reset demo data.");
+        showToast(payload.error ?? "Failed to reset demo data.", "error");
         return;
       }
 
-      setResetNotice("Demo data reset to initial seed state.");
+      showToast("Demo data reset to initial seed state.", "info");
       router.refresh();
     } catch {
-      setResetNotice("Network error while resetting demo data.");
+      showToast("Network error while resetting demo data.", "error");
     } finally {
       setResetting(false);
     }
   }
 
   return (
-    <header className="border-b border-slate-200 bg-white print:hidden">
-      <div className="border-b border-amber-200 bg-amber-100 px-4 py-1.5 text-center text-xs font-medium text-amber-950">
-        Simulated demo data — no login required; use the toggle below to switch
-        between Reporter and Staff views.
-      </div>
-
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-          <Link
-            href="/"
-            className="flex items-center gap-2 text-lg font-bold tracking-tight text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:ring-offset-2 rounded-md"
-          >
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-teal-700 text-xs font-bold text-white">
-              CL
-            </span>
-            <span>Campus Loop</span>
-          </Link>
-
-          <nav aria-label="Primary" className="flex items-center gap-1">
-            {navLinks.map((link) => {
-              const active = pathname === link.href;
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-teal-600 focus:ring-offset-1 ${
-                    active
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {role === "reporter" && reporterId && (
-            <span
-              className="hidden rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs text-slate-700 sm:inline-block"
-              title="Anonymous reporter ID stored in your browser"
+    <div className="sticky top-0 z-40 print:hidden">
+      <header className="border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-5">
+            <Link
+              href="/"
+              className="flex min-h-[44px] items-center gap-2 rounded-lg px-1 text-base font-bold tracking-tight text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
             >
-              ID: {reporterId}
-            </span>
-          )}
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-sm">
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span>Campus Loop</span>
+            </Link>
 
-          <div
-            role="group"
-            aria-label="Demo role view"
-            className="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-0.5"
-          >
-            <button
-              type="button"
-              onClick={() => setRole("reporter")}
-              aria-pressed={role === "reporter"}
-              className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-teal-600 ${
-                role === "reporter"
-                  ? "bg-white text-slate-900 shadow-sm"
-                  : "text-slate-700 hover:text-slate-900"
-              }`}
-            >
-              Reporter view
-            </button>
-            <button
-              type="button"
-              onClick={() => setRole("staff")}
-              aria-pressed={role === "staff"}
-              className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-teal-600 ${
-                role === "staff"
-                  ? "bg-teal-700 text-white shadow-sm"
-                  : "text-slate-700 hover:text-slate-900"
-              }`}
-            >
-              Staff view
-            </button>
+            <nav aria-label="Primary" className="flex items-center gap-1">
+              {navLinks.map((link) => {
+                const active = pathname === link.href;
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    aria-current={active ? "page" : undefined}
+                    className={`inline-flex min-h-[44px] items-center rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                      active
+                        ? "bg-indigo-50 text-indigo-700 font-semibold"
+                        : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+                    }`}
+                  >
+                    {link.label}
+                  </Link>
+                );
+              })}
+            </nav>
           </div>
 
-          <button
-            type="button"
-            onClick={handleResetDemo}
-            disabled={resetting}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:opacity-60"
-          >
-            {resetting ? "Resetting..." : "Reset demo data"}
-          </button>
-        </div>
-      </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {role === "reporter" && reporterId && (
+              <span
+                className="hidden rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-mono text-xs text-slate-600 md:inline-block"
+                title="Anonymous reporter ID stored in your browser"
+              >
+                {reporterId}
+              </span>
+            )}
 
-      <div aria-live="polite" className="mx-auto max-w-5xl px-4">
-        {resetNotice && (
-          <p className="pb-2 text-xs font-medium text-teal-800">
-            {resetNotice}
-          </p>
-        )}
-      </div>
-    </header>
+            <div
+              role="group"
+              aria-label="Demo role view"
+              className="inline-flex min-h-[44px] items-center rounded-xl border border-slate-200 bg-slate-100 p-1"
+            >
+              <button
+                type="button"
+                onClick={() => setRole("reporter")}
+                aria-pressed={role === "reporter"}
+                className={`min-h-[34px] rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                  role === "reporter"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Reporter view
+              </button>
+              <button
+                type="button"
+                onClick={() => setRole("staff")}
+                aria-pressed={role === "staff"}
+                className={`min-h-[34px] rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                  role === "staff"
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Staff view
+              </button>
+            </div>
+
+            <Button
+              variant="secondary"
+              onClick={handleResetDemo}
+              loading={resetting}
+              className="text-xs"
+              aria-label="Reset demo data"
+            >
+              {!resetting && <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+              <span className="hidden sm:inline">Reset demo data</span>
+              <span className="sm:hidden">Reset</span>
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <Banner tone="amber">
+        Simulated demo data — no login required; switch between Reporter and
+        Staff views above.
+      </Banner>
+    </div>
   );
 }
