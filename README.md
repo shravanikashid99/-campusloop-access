@@ -2,7 +2,7 @@
 
 **Closed-loop campus facility reporting with voice triage, automatic duplicate merging, and reporter-verified closure.**
 
-> **Live Demo:** `<LIVE_DEMO_URL_PLACEHOLDER>`
+> **Live Demo:** [https://campusloop-access-qerl.vercel.app/](https://campusloop-access-qerl.vercel.app/)
 
 ---
 
