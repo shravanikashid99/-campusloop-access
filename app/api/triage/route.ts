@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { classifyTextFallback } from "@/lib/fallbackClassifier";
 import { runGeminiTriage } from "@/lib/geminiTriage";
+import { getClientIp, triageRateLimiter } from "@/lib/rateLimit";
 import { triageTextInputSchema } from "@/lib/schemas";
 
 const MAX_AUDIO_BYTES = 1024 * 1024; // 1 MB limit
@@ -11,6 +12,19 @@ function isAllowedAudioMime(mime: string): boolean {
 }
 
 export async function POST(request: Request) {
+  const rate = triageRateLimiter.check(getClientIp(request));
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: `Too many AI triage requests. Please wait ${rate.retryAfterSeconds}s and try again.`,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rate.retryAfterSeconds) },
+      },
+    );
+  }
+
   const contentType = request.headers.get("content-type") ?? "";
 
   if (contentType.includes("multipart/form-data")) {

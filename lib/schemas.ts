@@ -75,3 +75,7 @@ export const triageTextInputSchema = z.object({
     .max(2000),
   assetName: z.string().trim().max(160).optional(),
 });
+
+export const resetDemoSchema = z.object({
+  confirm: z.literal(true),
+});

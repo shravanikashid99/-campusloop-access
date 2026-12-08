@@ -11,6 +11,7 @@ import type {
   SubmitReportPayload,
   VerifyIssuePayload,
 } from "./schemas";
+import { buildDemoSeedData } from "./seedData";
 import { getSupabaseAdmin } from "./supabaseServer";
 import type { Asset, Issue, IssueReport, StatusEvent } from "./types";
 
@@ -567,4 +568,48 @@ export async function verifyIssueInDb(
     asset: verified.asset,
     becameChronic: verified.becameChronic,
   };
+}
+
+/** Resets all demo tables and re-seeds the 6 campus assets, 5 issues, reports, and events. */
+export async function resetDemoData(): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  const seed = buildDemoSeedData();
+
+  const tables = ["status_events", "issue_reports", "issues", "assets"] as const;
+  for (const table of tables) {
+    const { error } = await supabase
+      .from(table)
+      .delete()
+      .neq("id", "00000000-0000-0000-0000-000000000000");
+    if (error) {
+      throw new RepoError(
+        500,
+        `Failed to clear ${table}: ${error.message}`,
+      );
+    }
+  }
+
+  const { error: assetsErr } = await supabase.from("assets").insert(seed.assets);
+  if (assetsErr) {
+    throw new RepoError(500, `Failed to seed assets: ${assetsErr.message}`);
+  }
+
+  const { error: issuesErr } = await supabase.from("issues").insert(seed.issues);
+  if (issuesErr) {
+    throw new RepoError(500, `Failed to seed issues: ${issuesErr.message}`);
+  }
+
+  const { error: reportsErr } = await supabase
+    .from("issue_reports")
+    .insert(seed.reports);
+  if (reportsErr) {
+    throw new RepoError(500, `Failed to seed reports: ${reportsErr.message}`);
+  }
+
+  const { error: eventsErr } = await supabase
+    .from("status_events")
+    .insert(seed.events);
+  if (eventsErr) {
+    throw new RepoError(500, `Failed to seed events: ${eventsErr.message}`);
+  }
 }
