@@ -56,32 +56,34 @@ flowchart TD
   - `status_events` (`id`, `issue_id`, `actor_role`, `action`, `note`, `created_at`)
 
 ### How the App Works (Step-by-Step)
-1. **Landing & Demo Mode (`/`):** Shows all 6 seeded campus assets (hostels, labs, workshops) with active issue status, severity, and chronic failure badges. A top-bar toggle switches between **Reporter view** and **Staff view** without requiring login.
-2. **QR Reporting & Duplicate Merging (`/asset/[id]` & `/qr`):** Each asset has a printable QR code on `/qr`. Scanning it opens `/asset/[id]`:
-   - If an active issue already exists, reporters tap **"I'm seeing this too"** (optionally adding a note or escalating severity).
-   - If no active issue exists, reporters hold to record up to 30s of voice (in any language) or type a description, review/edit the AI or keyword-fallback classification, and submit.
-3. **Staff Triage & Fix Posting (`/dashboard`):** Staff see active issues prioritized by `severity` → `report_count` → oldest first, with chronic assets highlighted. Staff can click **Start work** (`in_progress`) and **Post fix** (`fix_posted`), but cannot close issues themselves.
-4. **Timeline & Reporter-Only Closure (`/issue/[id]`):** Displays the full `status_events` audit trail and merged reports. Only a `reporter_id` that reported or joined the issue sees **"Works now"** (`verified_closed`) and **"Still broken"** (reopens the same issue and flags the asset as chronic at 3 total reopens).
+1. **Landing, Search & "Post Problem Anywhere" (`/`):** Shows all campus assets (hostels, labs, workshops) with search, zone/open-issue filters, active issue status, severity, and chronic failure badges. Anyone (students or staff) can click **"+ Post Problem Anywhere"** to add a new campus facility/spot and report immediately. A top-bar toggle switches between **Reporter view** and **Staff view** without requiring login.
+2. **QR Reporting, Voice Triage & Duplicate Merging (`/asset/[id]` & `/qr`):** Each asset has a printable QR code on `/qr`. Scanning or opening `/asset/[id]` lets reporters:
+   - Tap **"I'm seeing this too"** if an active issue already exists (optionally adding a note or escalating severity).
+   - Otherwise, hold the mic button to record up to 30s of voice (in any language), tap a quick student problem preset, or type a description, then review/edit the AI or keyword-fallback classification before submitting.
+3. **Student "My Reports" Tracker (`/my-reports`):** Tracks every issue reported or joined by the user's browser `reporter_id`, highlighting any `fix_posted` issues awaiting their confirmation.
+4. **Staff Triage & Live Queue (`/dashboard`):** Staff see active issues prioritized by `severity` → `report_count` → oldest first, with **Live (8s)** auto-refresh, queue filters (`All`, `Critical`, `Chronic`, `Awaiting confirmation`), and chronic assets highlighted with a *"Consider replacing"* hint. Staff can click **Start work** (`in_progress`) and **Post fix** (`fix_posted`, via an accessible modal), but cannot close issues themselves.
+5. **Timeline & Reporter-Only Closure (`/issue/[id]`):** Displays the vertical `status_events` stepper (with reopen events highlighted) and merged reports. Only a `reporter_id` that reported or joined the issue sees **"Works now"** (`verified_closed`) and **"Still broken"** (reopens the same issue and flags the asset as chronic at 3 total reopens).
 
 ### Project Structure
-- `app/` — Next.js App Router pages (`/`, `/asset/[id]`, `/issue/[id]`, `/dashboard`, `/qr`) and API routes (`/api/assets`, `/api/reports`, `/api/triage`, `/api/issues/[id]/staff-action`, `/api/issues/[id]/verify`, `/api/demo/reset`)
-- `components/` — UI components (`TopBar`, `DemoProvider`, `AssetReportClient`, `VoiceTriageBox`, `DashboardClient`, `IssueDetailClient`, `QrPrintClient`, `StatusBadges`)
+- `app/` — Next.js App Router pages (`/`, `/my-reports`, `/asset/[id]`, `/issue/[id]`, `/dashboard`, `/qr`) and API routes (`/api/assets`, `/api/reports`, `/api/my-reports`, `/api/triage`, `/api/issues/[id]/staff-action`, `/api/issues/[id]/verify`, `/api/demo/reset`)
+- `components/` — Feature components (`TopBar`, `Footer`, `DemoProvider`, `AssetsExplorerClient`, `MyReportsClient`, `AssetReportClient`, `VoiceTriageBox`, `DashboardClient`, `IssueDetailClient`, `QrPrintClient`) and reusable design system primitives in `components/ui/` (`Button`, `Card`, `Badge`, `StatCard`, `PageHeader`, `EmptyState`, `Skeleton`, `Toast`, `Banner`, `Modal`)
 - `lib/` — Pure business rules (`issueLogic.ts`), fallback classifier (`fallbackClassifier.ts`), Gemini triage (`geminiTriage.ts`), Zod schemas (`schemas.ts`), rate limiter (`rateLimit.ts`), Supabase server client (`supabaseServer.ts`), and repository (`campusRepo.ts`)
-- `supabase/` — `schema.sql` (tables, indexes, RLS) and `seed.sql` (6 assets, 5 issues)
+- `supabase/` — `schema.sql` (tables, indexes, RLS, `service_role` grants) and `seed.sql` (6 assets, 5 issues)
 - `tests/` — Vitest unit tests (`issueLogic.test.ts`, `fallbackClassifier.test.ts`, `rateLimit.test.ts`)
 
 ### Pages & Routes
-- `/` — Landing page with one-line explanation, demo asset list, active issue badges, and role toggle
-- `/asset/[id]` — Asset details, big **"I'm seeing this too"** join flow when an active issue exists, or voice/text report form with confirm-before-submit review
-- `/issue/[id]` — Full `status_events` timeline, merged reports, and participant-only **"Works now"** / **"Still broken"** controls
-- `/dashboard` — Staff queue sorted by `severity` → `report_count` → oldest first, summary cards, chronic asset highlights, **"Start work"**, and **"Post fix"**
+- `/` — Landing page with hero, 4-step walkthrough, search & zone filters, **"+ Post Problem Anywhere"** modal, and asset grid
+- `/my-reports` — Student/reporter tracker showing reported & joined issues and fixes awaiting confirmation
+- `/asset/[id]` — Asset details, **"I'm seeing this too"** join flow, circular voice mic button, quick presets, and confirm-before-submit review
+- `/issue/[id]` — Vertical `status_events` timeline stepper, merged reports, and participant-only **"Works now"** / **"Still broken"** controls
+- `/dashboard` — Live-refreshing staff queue sorted by `severity` → `report_count` → oldest first, 4 stat cards, filters, chronic highlights, **"Start work"**, and **"Post fix"** modal
 - `/qr` — Printable QR sheet generated with `qrcode` linking each asset to `/asset/[id]`
 
 ## Tech Stack
 
-- **Framework:** Next.js (App Router) + TypeScript (`strict: true`) + Tailwind CSS
+- **Framework:** Next.js (App Router) + TypeScript (`strict: true`) + Tailwind CSS + `lucide-react`
 - **Database:** Supabase Postgres (server-only via `@supabase/supabase-js` and service role key)
-- **AI Triage:** Gemini API (`GEMINI_MODEL`, default `gemini-2.5-flash`) + local keyword fallback
+- **AI Triage:** Gemini API (`GEMINI_MODEL`, e.g. `gemini-3.5-flash-lite` or `gemini-2.5-flash`) + local keyword fallback
 - **Validation:** Zod on every API route input and AI JSON output
 - **QR Generation:** `qrcode`
 - **Testing:** Vitest
