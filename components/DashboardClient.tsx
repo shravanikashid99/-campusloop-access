@@ -36,7 +36,10 @@ export function DashboardClient({ data }: DashboardClientProps) {
     try {
       const res = await fetch(`/api/issues/${issueId}/staff-action`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-campus-role": role,
+        },
         body: JSON.stringify({
           action,
           note: notesByIssue[issueId] ?? "",

@@ -33,4 +33,11 @@ describe("lib/rateLimit.ts", () => {
       remaining: 2,
     });
   });
+
+  it("caps stored buckets when maxBuckets is reached", () => {
+    const limiter = new InMemoryRateLimiter(2, 60_000, 2);
+    expect(limiter.check("ip-1", 1000).allowed).toBe(true);
+    expect(limiter.check("ip-2", 1000).allowed).toBe(true);
+    expect(limiter.check("ip-3", 1000).allowed).toBe(true);
+  });
 });

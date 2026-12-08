@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { performStaffActionOnIssue, RepoError } from "@/lib/campusRepo";
+import { getClientIp, mutationRateLimiter } from "@/lib/rateLimit";
 import { staffActionSchema } from "@/lib/schemas";
 import { isSupabaseConfigured } from "@/lib/supabaseServer";
 
@@ -8,6 +9,25 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const rate = mutationRateLimiter.check(getClientIp(request));
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many requests. Please slow down." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rate.retryAfterSeconds) },
+      },
+    );
+  }
+
+  // Demo mode role guard: require explicit staff view header
+  if (request.headers.get("x-campus-role") !== "staff") {
+    return NextResponse.json(
+      { error: "Forbidden: switch to Staff view to perform staff actions." },
+      { status: 403 },
+    );
+  }
+
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
       { error: "Supabase environment variables are not configured." },

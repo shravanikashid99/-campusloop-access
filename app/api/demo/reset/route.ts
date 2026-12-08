@@ -1,9 +1,23 @@
 import { NextResponse } from "next/server";
 import { RepoError, resetDemoData } from "@/lib/campusRepo";
+import { getClientIp, resetRateLimiter } from "@/lib/rateLimit";
 import { resetDemoSchema } from "@/lib/schemas";
 import { isSupabaseConfigured } from "@/lib/supabaseServer";
 
 export async function POST(request: Request) {
+  const rate = resetRateLimiter.check(getClientIp(request));
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error: `Too many demo resets. Please wait ${rate.retryAfterSeconds}s and try again.`,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rate.retryAfterSeconds) },
+      },
+    );
+  }
+
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
       { error: "Supabase environment variables are not configured." },

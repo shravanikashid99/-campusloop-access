@@ -5,6 +5,7 @@ import { getClientIp, triageRateLimiter } from "@/lib/rateLimit";
 import { triageTextInputSchema } from "@/lib/schemas";
 
 const MAX_AUDIO_BYTES = 1024 * 1024; // 1 MB limit
+const MAX_MULTIPART_BYTES = 1310720; // 1.25 MB total request limit (audio + form overhead)
 
 function isAllowedAudioMime(mime: string): boolean {
   const base = mime.split(";")[0]?.trim().toLowerCase() ?? "";
@@ -23,6 +24,17 @@ export async function POST(request: Request) {
         headers: { "Retry-After": String(rate.retryAfterSeconds) },
       },
     );
+  }
+
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const contentLength = Number(contentLengthHeader);
+    if (Number.isFinite(contentLength) && contentLength > MAX_MULTIPART_BYTES) {
+      return NextResponse.json(
+        { error: "Request payload exceeds the 1 MB audio upload limit." },
+        { status: 413 },
+      );
+    }
   }
 
   const contentType = request.headers.get("content-type") ?? "";
@@ -58,9 +70,9 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      if (audioEntry.type && !isAllowedAudioMime(audioEntry.type)) {
+      if (!audioEntry.type || !isAllowedAudioMime(audioEntry.type)) {
         return NextResponse.json(
-          { error: "Unsupported audio format." },
+          { error: "Unsupported or missing audio format." },
           { status: 400 },
         );
       }

@@ -63,3 +63,6 @@ ALTER TABLE assets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE issues ENABLE ROW LEVEL SECURITY;
 ALTER TABLE issue_reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE status_events ENABLE ROW LEVEL SECURITY;
+
+-- Defense-in-depth: revoke direct table privileges from public/anon/authenticated roles
+REVOKE ALL ON TABLE assets, issues, issue_reports, status_events FROM PUBLIC, anon, authenticated;

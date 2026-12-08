@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { RepoError, verifyIssueInDb } from "@/lib/campusRepo";
+import { getClientIp, mutationRateLimiter } from "@/lib/rateLimit";
 import { verifyIssueSchema } from "@/lib/schemas";
 import { isSupabaseConfigured } from "@/lib/supabaseServer";
 
@@ -8,6 +9,17 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const rate = mutationRateLimiter.check(getClientIp(request));
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many verification requests. Please try again shortly." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rate.retryAfterSeconds) },
+      },
+    );
+  }
+
   if (!isSupabaseConfigured()) {
     return NextResponse.json(
       { error: "Supabase environment variables are not configured." },
