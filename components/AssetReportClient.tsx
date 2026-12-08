@@ -667,6 +667,29 @@ export function AssetReportClient({
           />
 
           <form onSubmit={handleCreateDirectReport} className="space-y-4">
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold text-slate-600">
+                Quick student presets (tap to fill):
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  "Leaking water near electrical switchboard",
+                  "Equipment not turning on or tripping breaker",
+                  "Safety guard or door latch is loose",
+                  "Bad smell or hygiene issue around unit",
+                ].map((sample) => (
+                  <button
+                    key={sample}
+                    type="button"
+                    onClick={() => setDescription(sample)}
+                    className="rounded-xl border border-slate-900 bg-lime-100 px-2.5 py-1 text-xs font-semibold text-slate-900 hover:bg-lime-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600"
+                  >
+                    {sample}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div>
               <label
                 htmlFor="report-description"

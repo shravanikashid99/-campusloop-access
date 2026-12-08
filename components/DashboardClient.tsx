@@ -6,13 +6,15 @@ import {
   CheckCircle2,
   Clock,
   Inbox,
+  Radio,
+  RefreshCw,
   RotateCcw,
   ShieldAlert,
   Wrench,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useDemo } from "@/components/DemoProvider";
 import {
   ChronicBadge,
@@ -54,11 +56,32 @@ export function DashboardClient({ data }: DashboardClientProps) {
 
   const [busyIssueId, setBusyIssueId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [liveMode, setLiveMode] = useState(true);
+  const [queueFilter, setQueueFilter] = useState<
+    "all" | "critical" | "chronic" | "fix_posted"
+  >("all");
 
   const [fixModalItem, setFixModalItem] = useState<DashboardIssueItem | null>(
     null,
   );
   const [fixNote, setFixNote] = useState("");
+
+  useEffect(() => {
+    if (!liveMode) return;
+    const id = setInterval(() => {
+      router.refresh();
+    }, 8000);
+    return () => clearInterval(id);
+  }, [liveMode, router]);
+
+  const filteredQueue = useMemo(() => {
+    return data.queue.filter(({ issue, asset }) => {
+      if (queueFilter === "critical") return issue.severity === "critical";
+      if (queueFilter === "chronic") return asset.chronic_flag;
+      if (queueFilter === "fix_posted") return issue.status === "fix_posted";
+      return true;
+    });
+  }, [data.queue, queueFilter]);
 
   async function runStaffAction(
     issueId: string,
@@ -119,6 +142,31 @@ export function DashboardClient({ data }: DashboardClientProps) {
       <PageHeader
         title="Staff Maintenance Queue"
         description="Sorted by severity, then people affected, then oldest first. Only reporters can close an issue."
+        actions={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setLiveMode((prev) => !prev)}
+              aria-pressed={liveMode}
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border-2 border-slate-900 px-3 text-xs font-bold shadow-[2px_2px_0px_0px_#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 ${
+                liveMode
+                  ? "bg-emerald-200 text-slate-950"
+                  : "bg-white text-slate-700"
+              }`}
+            >
+              <Radio className="h-3.5 w-3.5" aria-hidden="true" />
+              {liveMode ? "Live (8s)" : "Live off"}
+            </button>
+            <Button
+              variant="secondary"
+              onClick={() => router.refresh()}
+              className="text-xs"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Refresh
+            </Button>
+          </div>
+        }
       />
 
       {role !== "staff" && (
@@ -186,14 +234,48 @@ export function DashboardClient({ data }: DashboardClientProps) {
       )}
 
       <section aria-labelledby="active-queue-heading" className="space-y-3">
-        <h2
-          id="active-queue-heading"
-          className="text-lg font-bold text-slate-900"
-        >
-          Active Issues ({data.queue.length})
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2
+            id="active-queue-heading"
+            className="text-lg font-bold text-slate-900"
+          >
+            Active Issues ({filteredQueue.length})
+          </h2>
 
-        {data.queue.length === 0 ? (
+          <div
+            role="group"
+            aria-label="Filter queue"
+            className="flex flex-wrap gap-1.5"
+          >
+            {(
+              [
+                { id: "all", label: "All" },
+                { id: "critical", label: "Critical" },
+                { id: "chronic", label: "Chronic" },
+                { id: "fix_posted", label: "Awaiting confirmation" },
+              ] as const
+            ).map((tab) => {
+              const active = queueFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setQueueFilter(tab.id)}
+                  aria-pressed={active}
+                  className={`min-h-[36px] rounded-xl border-2 border-slate-900 px-3 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 ${
+                    active
+                      ? "bg-violet-600 text-white shadow-[2px_2px_0px_0px_#0f172a]"
+                      : "bg-white text-slate-800 hover:bg-lime-100"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {filteredQueue.length === 0 ? (
           <EmptyState
             icon={<Inbox className="h-6 w-6" aria-hidden="true" />}
             title="All caught up"
@@ -224,7 +306,7 @@ export function DashboardClient({ data }: DashboardClientProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {data.queue.map((item) => {
+                  {filteredQueue.map((item) => {
                     const { issue, asset } = item;
                     const isBusy = busyIssueId === issue.id;
                     const canStart = issue.status === "open";
@@ -339,7 +421,7 @@ export function DashboardClient({ data }: DashboardClientProps) {
 
             {/* Mobile Stacked Cards */}
             <div className="space-y-3 md:hidden">
-              {data.queue.map((item) => {
+              {filteredQueue.map((item) => {
                 const { issue, asset } = item;
                 const isBusy = busyIssueId === issue.id;
                 const canStart = issue.status === "open";

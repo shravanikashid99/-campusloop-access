@@ -1,21 +1,7 @@
-import {
-  ArrowRight,
-  CheckCircle2,
-  Inbox,
-  Layers,
-  MapPin,
-  Mic,
-  Wrench,
-} from "lucide-react";
+import { ArrowRight, CheckCircle2, Layers, Mic, Wrench } from "lucide-react";
 import Link from "next/link";
-import {
-  ChronicBadge,
-  SeverityBadge,
-  StatusBadge,
-  ZoneBadge,
-} from "@/components/ui/Badge";
+import { AssetsExplorerClient } from "@/components/AssetsExplorerClient";
 import { Card } from "@/components/ui/Card";
-import { EmptyState } from "@/components/ui/EmptyState";
 import { listAssetsWithActiveIssues } from "@/lib/campusRepo";
 import { isSupabaseConfigured } from "@/lib/supabaseServer";
 
@@ -150,7 +136,8 @@ export default async function HomePage() {
               Campus Assets ({items.length})
             </h2>
             <p className="text-xs font-medium text-slate-600">
-              Select an asset to simulate scanning its QR code.
+              Search or tap any facility to report a problem or join an active
+              issue.
             </p>
           </div>
           <Link
@@ -162,78 +149,7 @@ export default async function HomePage() {
           </Link>
         </div>
 
-        {items.length === 0 ? (
-          <EmptyState
-            icon={<Inbox className="h-6 w-6" aria-hidden="true" />}
-            title="No campus assets found"
-            description="Use the Reset demo data button in the top bar to restore the 6 sample campus assets."
-          />
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {items.map(({ asset, activeIssue }) => (
-              <Link
-                key={asset.id}
-                href={`/asset/${asset.id}`}
-                className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 focus-visible:ring-offset-2"
-              >
-                <Card
-                  highlighted={asset.chronic_flag}
-                  className="h-full transition-all group-hover:-translate-x-0.5 group-hover:-translate-y-0.5 group-hover:shadow-[6px_6px_0px_0px_#0f172a] motion-reduce:transition-none"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900 group-hover:text-violet-700">
-                        {asset.name}
-                      </h3>
-                      <p className="mt-1 flex items-center gap-1 text-xs font-medium text-slate-600">
-                        <MapPin
-                          className="h-3.5 w-3.5 shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span>{asset.location}</span>
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <ZoneBadge zone={asset.zone_type} />
-                      {asset.chronic_flag && <ChronicBadge />}
-                    </div>
-                  </div>
-
-                  <div className="mt-4 border-t-2 border-slate-100 pt-3">
-                    {activeIssue ? (
-                      <div className="space-y-2">
-                        <p className="text-sm font-bold text-slate-900">
-                          {activeIssue.title}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <StatusBadge status={activeIssue.status} />
-                          <SeverityBadge severity={activeIssue.severity} />
-                          <span className="font-semibold text-slate-700">
-                            {activeIssue.report_count}{" "}
-                            {activeIssue.report_count === 1
-                              ? "person affected"
-                              : "people affected"}
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between text-xs font-bold text-emerald-800">
-                        <span className="flex items-center gap-1.5">
-                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                          No open issue — tap to report
-                        </span>
-                        <ArrowRight
-                          className="h-4 w-4 text-slate-500 transition-transform group-hover:translate-x-0.5 group-hover:text-violet-700 motion-reduce:transition-none"
-                          aria-hidden="true"
-                        />
-                      </div>
-                    )}
-                  </div>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        )}
+        <AssetsExplorerClient items={items} />
       </section>
     </div>
   );
