@@ -28,6 +28,25 @@ Campus Loop introduces a strict closed-loop workflow tied to physical asset QR c
 
 ## Approach & Architecture
 
+```mermaid
+flowchart TD
+  A["Scan Asset QR (/asset/[id])"] --> B{"Active non-closed issue exists?"}
+  B -- "Yes" --> C["Join existing issue ('I'm seeing this too')"]
+  B -- "No" --> D["Voice (MediaRecorder) or Text Report"]
+  D --> E["/api/triage: Gemini JSON or Keyword Fallback"]
+  E --> F["Confirm & Edit Screen"]
+  F --> G["/api/reports: Create open issue + status_event"]
+  C --> G
+  G --> H["Staff Queue (/dashboard): Start work -> Post fix (fix_posted)"]
+  H --> I["Reporter Verification (/issue/[id])"]
+  I -- "Works now" --> J["verified_closed"]
+  I -- "Still broken" --> K["Reopen same issue (reopen_count + 1)"]
+  K --> L{"Total asset reopens >= 3?"}
+  L -- "Yes" --> M["Flag asset chronic_flag = true + system event"]
+  L -- "No" --> H
+  M --> H
+```
+
 - **Pure Domain Core (`lib/issueLogic.ts`):** All 6 business rules (report merging, max-severity escalation, staff closure prohibition, participant-only verification, chronic failure threshold, and `status_events` auditing) are implemented as pure TypeScript functions with zero database calls, tested directly with Vitest.
 - **Server-Side Persistence (`lib/campusRepo.ts`, `lib/supabaseServer.ts`):** Next.js App Router Route Handlers validate inputs with Zod, invoke `lib/issueLogic.ts`, and persist to Supabase Postgres using the server-only service role key.
 - **Database Schema (`supabase/schema.sql`, `supabase/seed.sql`):**
@@ -35,6 +54,21 @@ Campus Loop introduces a strict closed-loop workflow tied to physical asset QR c
   - `issues` (`id`, `asset_id`, `title`, `category`, `severity`, `status`, `report_count`, `reopen_count`, `created_at`, `updated_at`) with a partial unique index enforcing at most one non-`verified_closed` issue per asset
   - `issue_reports` (`id`, `issue_id`, `reporter_id`, `raw_transcript`, `translated_text`, `language`, `severity`, `created_at`)
   - `status_events` (`id`, `issue_id`, `actor_role`, `action`, `note`, `created_at`)
+
+### How the App Works (Step-by-Step)
+1. **Landing & Demo Mode (`/`):** Shows all 6 seeded campus assets (hostels, labs, workshops) with active issue status, severity, and chronic failure badges. A top-bar toggle switches between **Reporter view** and **Staff view** without requiring login.
+2. **QR Reporting & Duplicate Merging (`/asset/[id]` & `/qr`):** Each asset has a printable QR code on `/qr`. Scanning it opens `/asset/[id]`:
+   - If an active issue already exists, reporters tap **"I'm seeing this too"** (optionally adding a note or escalating severity).
+   - If no active issue exists, reporters hold to record up to 30s of voice (in any language) or type a description, review/edit the AI or keyword-fallback classification, and submit.
+3. **Staff Triage & Fix Posting (`/dashboard`):** Staff see active issues prioritized by `severity` → `report_count` → oldest first, with chronic assets highlighted. Staff can click **Start work** (`in_progress`) and **Post fix** (`fix_posted`), but cannot close issues themselves.
+4. **Timeline & Reporter-Only Closure (`/issue/[id]`):** Displays the full `status_events` audit trail and merged reports. Only a `reporter_id` that reported or joined the issue sees **"Works now"** (`verified_closed`) and **"Still broken"** (reopens the same issue and flags the asset as chronic at 3 total reopens).
+
+### Project Structure
+- `app/` — Next.js App Router pages (`/`, `/asset/[id]`, `/issue/[id]`, `/dashboard`, `/qr`) and API routes (`/api/assets`, `/api/reports`, `/api/triage`, `/api/issues/[id]/staff-action`, `/api/issues/[id]/verify`, `/api/demo/reset`)
+- `components/` — UI components (`TopBar`, `DemoProvider`, `AssetReportClient`, `VoiceTriageBox`, `DashboardClient`, `IssueDetailClient`, `QrPrintClient`, `StatusBadges`)
+- `lib/` — Pure business rules (`issueLogic.ts`), fallback classifier (`fallbackClassifier.ts`), Gemini triage (`geminiTriage.ts`), Zod schemas (`schemas.ts`), rate limiter (`rateLimit.ts`), Supabase server client (`supabaseServer.ts`), and repository (`campusRepo.ts`)
+- `supabase/` — `schema.sql` (tables, indexes, RLS) and `seed.sql` (6 assets, 5 issues)
+- `tests/` — Vitest unit tests (`issueLogic.test.ts`, `fallbackClassifier.test.ts`, `rateLimit.test.ts`)
 
 ### Pages & Routes
 - `/` — Landing page with one-line explanation, demo asset list, active issue badges, and role toggle
