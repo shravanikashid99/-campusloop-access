@@ -1,24 +1,30 @@
 "use client";
 
 import {
+  AlertCircle,
   ArrowRight,
   CheckCircle2,
   Inbox,
   MapPin,
+  Plus,
   Search,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, type FormEvent } from "react";
 import {
   ChronicBadge,
   SeverityBadge,
   StatusBadge,
   ZoneBadge,
 } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
+import { useToast } from "@/components/ui/Toast";
 import type { AssetWithActiveIssue } from "@/lib/campusRepo";
-import type { ZoneType } from "@/lib/types";
+import type { Asset, ZoneType } from "@/lib/types";
 
 interface AssetsExplorerClientProps {
   items: AssetWithActiveIssue[];
@@ -35,8 +41,56 @@ const FILTER_TABS: { id: ZoneFilter; label: string }[] = [
 ];
 
 export function AssetsExplorerClient({ items }: AssetsExplorerClientProps) {
+  const router = useRouter();
+  const { showToast } = useToast();
+
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ZoneFilter>("all");
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newLocation, setNewLocation] = useState("");
+  const [newZone, setNewZone] = useState<ZoneType>("hostel");
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  async function handleCreateAsset(e: FormEvent) {
+    e.preventDefault();
+    setCreating(true);
+    setCreateError(null);
+
+    try {
+      const res = await fetch("/api/assets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: newName,
+          location: newLocation,
+          zoneType: newZone,
+        }),
+      });
+
+      const data = (await res.json()) as {
+        error?: string;
+        asset?: Asset;
+      };
+
+      if (!res.ok || !data.asset) {
+        setCreateError(data.error ?? "Failed to add campus location.");
+        return;
+      }
+
+      setAddOpen(false);
+      setNewName("");
+      setNewLocation("");
+      showToast("Facility added! Now describe the problem.", "success");
+      router.push(`/asset/${data.asset.id}`);
+    } catch {
+      setCreateError("Network error while adding campus facility.");
+    } finally {
+      setCreating(false);
+    }
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -82,7 +136,7 @@ export function AssetsExplorerClient({ items }: AssetsExplorerClientProps) {
         <div
           role="group"
           aria-label="Filter campus assets"
-          className="flex flex-wrap gap-1.5"
+          className="flex flex-wrap items-center gap-1.5"
         >
           {FILTER_TABS.map((tab) => {
             const active = filter === tab.id;
@@ -102,6 +156,16 @@ export function AssetsExplorerClient({ items }: AssetsExplorerClientProps) {
               </button>
             );
           })}
+          <Button
+            onClick={() => {
+              setCreateError(null);
+              setAddOpen(true);
+            }}
+            className="text-xs"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Post Problem Anywhere
+          </Button>
         </div>
       </div>
 
@@ -182,6 +246,100 @@ export function AssetsExplorerClient({ items }: AssetsExplorerClientProps) {
           ))}
         </div>
       )}
+
+      <Modal
+        open={addOpen}
+        onClose={() => {
+          if (!creating) setAddOpen(false);
+        }}
+        title="Add a Campus Facility or Spot"
+        description="Don't see your hostel, classroom, lab, or campus area listed? Add it here and report your issue right away."
+      >
+        <form onSubmit={handleCreateAsset} className="space-y-4">
+          {createError && (
+            <div
+              role="alert"
+              className="flex items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-xs font-semibold text-red-900"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{createError}</span>
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="new-asset-name"
+              className="block text-sm font-medium text-slate-800"
+            >
+              Facility or problem area <span className="text-rose-600">*</span>
+            </label>
+            <input
+              id="new-asset-name"
+              type="text"
+              required
+              minLength={3}
+              maxLength={120}
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="e.g., Library 2nd Floor Wi-Fi, Cafeteria Sink, Main Gate Light"
+              className="mt-1 min-h-[44px] w-full rounded-xl border-2 border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-violet-600 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="new-asset-location"
+              className="block text-sm font-medium text-slate-800"
+            >
+              Exact location <span className="text-rose-600">*</span>
+            </label>
+            <input
+              id="new-asset-location"
+              type="text"
+              required
+              minLength={3}
+              maxLength={160}
+              value={newLocation}
+              onChange={(e) => setNewLocation(e.target.value)}
+              placeholder="e.g., Central Library, East Wing near Reading Room"
+              className="mt-1 min-h-[44px] w-full rounded-xl border-2 border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-violet-600 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="new-asset-zone"
+              className="block text-sm font-medium text-slate-800"
+            >
+              Campus area type
+            </label>
+            <select
+              id="new-asset-zone"
+              value={newZone}
+              onChange={(e) => setNewZone(e.target.value as ZoneType)}
+              className="mt-1 min-h-[44px] w-full rounded-xl border-2 border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-violet-600 focus:outline-none"
+            >
+              <option value="hostel">Hostel / Residential / Common Area</option>
+              <option value="lab">Lab / Classroom / Library</option>
+              <option value="workshop">Workshop / Grounds / Utility</option>
+            </select>
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={creating}
+              onClick={() => setAddOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" loading={creating}>
+              Add & Report Problem
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -7,6 +7,7 @@ import {
   verifyIssueFix,
 } from "./issueLogic";
 import type {
+  CreateAssetPayload,
   StaffActionPayload,
   SubmitReportPayload,
   VerifyIssuePayload,
@@ -612,4 +613,25 @@ export async function resetDemoData(): Promise<void> {
   if (eventsErr) {
     throw new RepoError(500, `Failed to seed events: ${eventsErr.message}`);
   }
+}
+
+/** Creates a new campus asset/location so students or staff can report problems anywhere on campus. */
+export async function createAssetInDb(
+  payload: CreateAssetPayload,
+): Promise<Asset> {
+  const supabase = getSupabaseAdmin();
+  const newAsset: Asset = {
+    id: randomUUID(),
+    name: payload.name,
+    location: payload.location,
+    zone_type: payload.zoneType,
+    chronic_flag: false,
+  };
+
+  const { error } = await supabase.from("assets").insert(newAsset);
+  if (error) {
+    throw new RepoError(500, `Failed to add campus facility: ${error.message}`);
+  }
+
+  return newAsset;
 }

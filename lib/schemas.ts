@@ -79,3 +79,19 @@ export const triageTextInputSchema = z.object({
 export const resetDemoSchema = z.object({
   confirm: z.literal(true),
 });
+
+export const createAssetSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(3, "Facility or asset name must be at least 3 characters.")
+    .max(120, "Name must be under 120 characters."),
+  location: z
+    .string()
+    .trim()
+    .min(3, "Location must be at least 3 characters.")
+    .max(160, "Location must be under 160 characters."),
+  zoneType: z.enum(["hostel", "lab", "workshop"]),
+});
+
+export type CreateAssetPayload = z.infer<typeof createAssetSchema>;
