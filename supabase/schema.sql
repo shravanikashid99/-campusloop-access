@@ -66,3 +66,4 @@ ALTER TABLE status_events ENABLE ROW LEVEL SECURITY;
 
 -- Defense-in-depth: revoke direct table privileges from public/anon/authenticated roles
 REVOKE ALL ON TABLE assets, issues, issue_reports, status_events FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE assets, issues, issue_reports, status_events TO service_role;
